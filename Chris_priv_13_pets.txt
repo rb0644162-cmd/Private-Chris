@@ -1151,7 +1151,7 @@ local rbSectionPets = rebirthsTab:Section({ Title = "Rebirths Packs", Icon = "sp
 
 local bestPets = { "Swift Samurai", "Omega Overlord", "Mythic Boss Pet", "Legendary Boss Pet", "Rainbow Boss Pet", "Zeus Spark", "Epic Boss Pet" }
 local eclipsePets = { "Tribal Overlord", "Titanium Hydra", "Eclipse Devourer" }
-local repRebirthPets = { "Mythic Boss Pet", "Inferno Drake", "Omega Emperor", "Spooky Cauldron", "Prism Exchanged Hydra" }
+local repRebirthPets = { "Mythic Boss Pet", "Inferno Drake", "Omega Emperor", "Spooky Cauldron", "Prism Exchange Hydra" }
 
 local function getRequiredStrength()
     return math.floor(5000 + 2500 * getStats().Reb)
