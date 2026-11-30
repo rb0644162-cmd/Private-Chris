@@ -53,10 +53,7 @@ local RS = replicatedStorage
 getgenv().ShowHealthBars = true
 
 local state = {
-    AutoPunch = false,
-    AutoFarmAlienBoss = false,
-    AutoAlienMachines = false,
-    AutoBuyAlienShop = false
+    AutoPunch = false
 }
 
 local autoSell = {
@@ -81,44 +78,7 @@ local autoEvo = {
     SelectedPets = {},
 }
 
-local alienPetsSellList = {
-    "Spore Beast",
-    "Rift Hydra",
-    "Phase Mantis",
-    "Nebula Moth"
-}
-
-local alienAutoSell = {
-    Enabled = false,
-    Conn = nil,
-    SellInterval = 0.3,
-    LastSell = 0,
-    Status = "Idle",
-    Sold = 0,
-    KeepOnePerType = false,
-    SelectedPets = {
-        ["Spore Beast"] = false,
-        ["Rift Hydra"] = false,
-        ["Phase Mantis"] = false,
-        ["Nebula Moth"] = false,
-    }
-}
-
-local alienShopItems = {
-    { Name = "Lunar Slug", Key = "LunarSlug", Price = 2400 },
-    { Name = "UFO Axolotl", Key = "UFOAxolotl", Price = 4800 },
-    { Name = "Alien Serum", Key = "AlienSerum", Price = 3000 },
-    { Name = "Plasma Dumbbell", Key = "PlasmaDumbbell", Price = 200 },
-    { Name = "Alien Bar", Key = "AlienBar", Price = 250 },
-    { Name = "Alien Pull-Up Bar", Key = "AlienPullUpBar", Price = 300 },
-    { Name = "Alien Treadmill", Key = "AlienTreadmill", Price = 350 }
-}
-local selectedShopItems = {}
-
 local punchTask = nil
-local alienBossTask = nil
-local alienMachineTask = nil
-local alienShopTask = nil
 
 local function getCharacter()
     return localPlayer.Character
@@ -490,169 +450,6 @@ local function stopAutoFarmBoss()
     if arena then for _, obj in ipairs(arena:GetChildren()) do if obj:IsA("Model") then local hb = obj:FindFirstChild("Hitbox"); if hb then hb:Destroy() end end end end
 end
 
-local function findAlienBoss()
-    local boss = workspaceService:FindFirstChild("Alien Boss")
-    if boss and boss:IsA("Model") then
-        local hpVal = boss:FindFirstChild("alienBossHealth", true)
-        local hum = boss:FindFirstChildOfClass("Humanoid")
-        if hpVal and hpVal:IsA("ValueBase") and hpVal.Value <= 0 then return nil end
-        if hum and hum.Health <= 0 then return nil end
-        return boss
-    end
-    local globalHp = workspaceService:FindFirstChild("alienBossHealth", true)
-    if globalHp and globalHp:IsA("ValueBase") and globalHp.Value > 0 then
-        local model = globalHp:FindFirstAncestorOfClass("Model")
-        if model then return model end
-    end
-    for _, obj in ipairs(workspaceService:GetDescendants()) do
-        if obj:IsA("Model") then
-            local nameLower = string.lower(obj.Name)
-            if (string.find(nameLower, "alien boss") or string.find(nameLower, "alienboss")) and not string.find(nameLower, "arena") then
-                local hpVal = obj:FindFirstChild("alienBossHealth", true)
-                local hum = obj:FindFirstChildOfClass("Humanoid")
-                if hpVal and hpVal:IsA("ValueBase") and hpVal.Value <= 0 then
-                elseif hum and hum.Health <= 0 then
-                else
-                    return obj
-                end
-            end
-        end
-    end
-    return nil
-end
-
-local function claimAlienChest()
-    local char = getCharacter()
-    local root = getRoot()
-    if not char or not root then return end
-    local chest = workspaceService:FindFirstChild("Alien Chest", true)
-    if not chest then
-        for _, obj in pairs(workspaceService:GetDescendants()) do
-            if (obj:IsA("Model") or obj:IsA("BasePart")) and string.find(string.lower(obj.Name), "chest") then
-                chest = obj
-                break
-            end
-        end
-    end
-    if chest then
-        local part = chest:IsA("BasePart") and chest or chest:FindFirstChildWhichIsA("BasePart", true)
-        if part then
-            root.CFrame = CFrame.new(part.Position + Vector3.new(0, 3, 4))
-            task.wait(0.2)
-            local prompt = chest:FindFirstChildWhichIsA("ProximityPrompt", true)
-            local click = chest:FindFirstChildWhichIsA("ClickDetector", true)
-            if prompt then
-                local origDist = prompt.MaxActivationDistance
-                prompt.MaxActivationDistance = 999999
-                pcall(fireproximityprompt, prompt)
-                prompt.MaxActivationDistance = origDist
-            elseif click then
-                pcall(fireclickdetector, click)
-            else
-                pcall(function()
-                    firetouchinterest(part, root, 0)
-                    firetouchinterest(part, root, 1)
-                end)
-            end
-        end
-    end
-    task.wait(0.5)
-    for _, btn in ipairs(PlayerGui:GetDescendants()) do
-        if btn:IsA("TextButton") and btn.Visible then
-            local txt = string.lower(btn.Text)
-            if string.find(txt, "open") then
-                if getconnections then
-                    for _, conn in ipairs(getconnections(btn.MouseButton1Click)) do
-                        if conn.Fire then
-                            pcall(function() conn:Fire() end)
-                        end
-                    end
-                else
-                    local pos = btn.AbsolutePosition
-                    local size = btn.AbsoluteSize
-                    pcall(function()
-                        virtualInputManager:SendMouseButtonEvent(pos.X + size.X / 2, pos.Y + size.Y / 2, 0, true, game, 0)
-                        virtualInputManager:SendMouseButtonEvent(pos.X + size.X / 2, pos.Y + size.Y / 2, 0, false, game, 0)
-                    end)
-                end
-            end
-        end
-    end
-end
-
-local function startAlienBossFarm()
-    state.AutoFarmAlienBoss = true
-    if alienBossTask then task.cancel(alienBossTask) end
-    alienBossTask = task.spawn(function()
-        local bossWasPresent = false
-        while state.AutoFarmAlienBoss do
-            pcall(function()
-                local boss = findAlienBoss()
-                if boss then
-                    bossWasPresent = true
-                    if getgenv().AlienStatusLbl then
-                        updatePara(getgenv().AlienStatusLbl, "Attacking: " .. boss.Name)
-                    end
-                    local hitbox = boss:FindFirstChild("BossDamageHitbox", true)
-                    if not (hitbox and hitbox:IsA("BasePart")) then
-                        hitbox = ensureBossHitbox(boss)
-                    end
-                    if hitbox then
-                        bossAttackOnce(boss, hitbox)
-                    end
-                else
-                    if bossWasPresent then
-                        if getgenv().AlienStatusLbl then
-                            updatePara(getgenv().AlienStatusLbl, "Boss dead! Claiming chest...")
-                        end
-                        task.wait(1)
-                        claimAlienChest()
-                        task.wait(2)
-                        bossWasPresent = false
-                    else
-                        if getgenv().AlienStatusLbl then
-                            updatePara(getgenv().AlienStatusLbl, "Waiting for boss...")
-                        end
-                    end
-                end
-            end)
-            task.wait(jitter(0.05, 0.01))
-        end
-    end)
-end
-
-local function stopAlienBossFarm()
-    state.AutoFarmAlienBoss = false
-    if alienBossTask then
-        task.cancel(alienBossTask)
-        alienBossTask = nil
-    end
-    if getgenv().AlienStatusLbl then
-        updatePara(getgenv().AlienStatusLbl, "Idle")
-    end
-end
-
-local function startAutoBuyAlienShop()
-    if alienShopTask then task.cancel(alienShopTask) end
-    alienShopTask = task.spawn(function()
-        while state.AutoBuyAlienShop do
-            pcall(function()
-                local pkg = RS:FindFirstChild("packages")
-                local net = pkg and pkg:FindFirstChild("Net")
-                local rf = net and net:FindFirstChild("RF/AlienShop")
-                if rf and rf:IsA("RemoteFunction") then
-                    for _, item in pairs(selectedShopItems) do
-                        if not state.AutoBuyAlienShop then break end
-                        pcall(function() rf:InvokeServer(item.Key) end)
-                        task.wait(0.5)
-                    end
-                end
-            end)
-            task.wait(1)
-        end
-    end)
-end
-
 local function isExcludedNonPet(nameStr, folderNameStr)
     local n = string.lower(tostring(nameStr or ""))
     local fn = string.lower(tostring(folderNameStr or ""))
@@ -954,82 +751,6 @@ local function stopAutoEvo()
         autoEvo.Conn = nil
     end
     autoEvo.Status = "Idle"
-end
-
-local function getAlienPetsToSell()
-    local toSell = {}
-    local petsFolder = localPlayer:FindFirstChild("petsFolder")
-    if not petsFolder then return toSell end
-
-    local grouped = {}
-    for _, folder in ipairs(petsFolder:GetChildren()) do
-        if folder:IsA("Folder") and not string.find(string.lower(folder.Name), "aura") then
-            for _, pet in ipairs(folder:GetChildren()) do
-                if alienAutoSell.SelectedPets[pet.Name] then
-                    grouped[pet.Name] = grouped[pet.Name] or {}
-                    table.insert(grouped[pet.Name], pet)
-                end
-            end
-        end
-    end
-
-    for _, listPets in pairs(grouped) do
-        local total = #listPets
-        local sellCount = alienAutoSell.KeepOnePerType and math.max(0, total - 1) or total
-        for i = 1, sellCount do
-            table.insert(toSell, listPets[i])
-        end
-    end
-
-    return toSell
-end
-
-local function startAlienAutoSell()
-    if alienAutoSell.Enabled then return end
-    alienAutoSell.Enabled = true
-    alienAutoSell.Sold = 0
-    alienAutoSell.LastSell = 0
-    if alienAutoSell.Conn then task.cancel(alienAutoSell.Conn) end
-    alienAutoSell.Conn = task.spawn(function()
-        local remote, remoteName = findSellRemote()
-        if not remote then
-            alienAutoSell.Status = "No sell remote found"
-            alienAutoSell.Enabled = false
-            return
-        end
-        alienAutoSell.Status = "Using " .. remoteName
-        while alienAutoSell.Enabled do
-            pcall(function()
-                local now = tick()
-                if now - alienAutoSell.LastSell >= alienAutoSell.SellInterval then
-                    local pets = getAlienPetsToSell()
-                    if #pets > 0 then
-                        for _, pet in ipairs(pets) do
-                            if not alienAutoSell.Enabled then break end
-                            if sellPet(remote, pet) then
-                                alienAutoSell.Sold = alienAutoSell.Sold + 1
-                            end
-                            task.wait(0.03)
-                        end
-                        alienAutoSell.Status = "Total sold: " .. alienAutoSell.Sold
-                    else
-                        alienAutoSell.Status = "Waiting for Alien pets..."
-                    end
-                    alienAutoSell.LastSell = tick()
-                end
-            end)
-            task.wait(0.1)
-        end
-    end)
-end
-
-local function stopAlienAutoSell()
-    alienAutoSell.Enabled = false
-    if alienAutoSell.Conn then
-        task.cancel(alienAutoSell.Conn)
-        alienAutoSell.Conn = nil
-    end
-    alienAutoSell.Status = "Idle"
 end
 
 local homeTab = Window:Tab({ Title = "Home", Icon = "layout-dashboard" })
@@ -1428,9 +1149,9 @@ toolsSection:Button({
 local rebirthsTab = Window:Tab({ Title = "Rebirths", Icon = "repeat" })
 local rbSectionPets = rebirthsTab:Section({ Title = "Rebirths Packs", Icon = "sparkles" })
 
-local bestPets = { "Swift Samurai", "Omega Overlord", "Mythic Boss Pet", "Legendary Boss Pet", "Rainbow Boss Pet", "Zeus Spark", "Epic Boss Pet"}
+local bestPets = { "Swift Samurai", "Omega Overlord", "Mythic Boss Pet", "Legendary Boss Pet", "Rainbow Boss Pet", "Zeus Spark", "Epic Boss Pet" }
 local eclipsePets = { "Tribal Overlord", "Titanium Hydra", "Eclipse Devourer" }
-local repRebirthPets = { "Mythic Boss Pet", "Inferno Drake", "Omega Emperor", "Spooky Cauldron" }
+local repRebirthPets = { "Mythic Boss Pet", "Inferno Drake", "Omega Emperor", "Spooky Cauldron", "Prism Hydra" }
 
 local function getRequiredStrength()
     return math.floor(5000 + 2500 * getStats().Reb)
@@ -1975,90 +1696,6 @@ task.spawn(function()
     end
 end)
 
-local tabAlien = Window:Tab({ Title = "Alien", Icon = "crosshair" })
-local alienAutoSection = tabAlien:Section({ Title = "Alien Automation", Icon = "bot", TextXAlignment = "Left" })
-
-getgenv().AlienStatusLbl = alienAutoSection:Paragraph({ Title = "Status", Desc = "Idle" })
-
-alienAutoSection:Toggle({
-    Title = "Farm Alien Boss",
-    Default = false,
-    Callback = function(val)
-        if val then
-            startAlienBossFarm()
-        else
-            stopAlienBossFarm()
-        end
-    end
-})
-
-local alienSellSection = tabAlien:Section({ Title = "Auto Sell Alien Pets", Icon = "coins", TextXAlignment = "Left" })
-local alienSellStatusLbl = alienSellSection:Paragraph({ Title = "Alien Sell Status", Desc = "Idle" })
-
-for _, petName in ipairs(alienPetsSellList) do
-    alienSellSection:Toggle({
-        Title = "Sell " .. petName,
-        Default = false,
-        Callback = function(val)
-            alienAutoSell.SelectedPets[petName] = val
-        end
-    })
-end
-
-alienSellSection:Toggle({
-    Title = "Venta y deja 1 pet por tipo",
-    Default = false,
-    Callback = function(val)
-        alienAutoSell.KeepOnePerType = val
-    end
-})
-
-alienSellSection:Toggle({
-    Title = "Auto Sell Alien Pets",
-    Default = false,
-    Callback = function(val)
-        if val then
-            startAlienAutoSell()
-        else
-            stopAlienAutoSell()
-        end
-    end
-})
-
-task.spawn(function()
-    while true do
-        updatePara(alienSellStatusLbl, alienAutoSell.Status)
-        task.wait(0.5)
-    end
-end)
-
-local alienShopSection = tabAlien:Section({ Title = "Alien Shop", Icon = "shopping-bag", TextXAlignment = "Left" })
-
-for _, item in ipairs(alienShopItems) do
-    alienShopSection:Toggle({
-        Title = item.Name .. "  (" .. item.Price .. ")",
-        Default = false,
-        Callback = function(val)
-            if val then
-                selectedShopItems[item.Name] = item
-            else
-                selectedShopItems[item.Name] = nil
-            end
-        end
-    })
-end
-
-alienShopSection:Toggle({
-    Title = "Auto Buy Alien Shop",
-    Default = false,
-    Callback = function(val)
-        state.AutoBuyAlienShop = val
-        if val then
-            startAutoBuyAlienShop()
-        end
-    end
-})
-
 local tabPets = Window:Tab({ Title = "Pets", Icon = "paw-print" })
 
 local petsEvoSection = tabPets:Section({ Title = "Auto Evo", Icon = "sparkles", TextXAlignment = "Left" })
@@ -2218,7 +1855,7 @@ local crystalValuesList = {
     "Blue Crystal", "Green Crystal", "Frost Crystal", "Mythical Crystal", 
     "Inferno Crystal", "Legends Crystal", "Muscle Elite Crystal", 
     "Galaxy Oracle Crystal", "Jungle Crystal", "Zero Degrees Crystal", 
-    "Alien Crystal", "Industrial Crystal"
+    "Industrial Crystal"
 }
 
 local selectedCrystalForOpen = ""
@@ -2365,14 +2002,6 @@ local crystalData = {
         {name = "Tricefrost Hydra", rarity = "Unique"},
         {name = "Aurora Sovereign", rarity = "Unique"}
     },
-    ["Alien Crystal"] = {
-        {name = "Spore Beast", rarity = "Basic"},
-        {name = "Rift Hydra", rarity = "Advanced"},
-        {name = "Phase Mantis", rarity = "Rare"},
-        {name = "Nebula Moth", rarity = "Epic"},
-        {name = "Orbit Jelly", rarity = "Unique"},
-        {name = "Eclipse Wyrm", rarity = "Unique"}
-    },
     ["Industrial Crystal"] = {
         {name = "Core Pup", rarity = "Basic"},
         {name = "Volt Talon", rarity = "Advanced"},
@@ -2400,12 +2029,12 @@ local selectedAura = ""
 petsSection:Paragraph({ Title = "Buy pets & auras", Desc = "Selecciona tu mascota o aura para comprar" })
 
 local petValuesList = {
-    "Blue Birdie (Basic)", "Orange Hedgehog (Basic)", "Red Kitty (Basic)", "Blue Bunny (Basic)", "Silver Dog (Basic)", "Rime Fox (Basic)", "Spore Beast (Basic)", "Core Pup (Basic)",
-    "Dark Vampy (Advanced)", "Dark Golem (Advanced)", "Green Butterfly (Advanced)", "Yellow Butterfly (Advanced)", "Tuskfrost (Advanced)", "Rift Hydra (Advanced)", "Volt Talon (Advanced)",
-    "Crimson Falcon (Rare)", "Purple Dragon (Rare)", "Orange Pegasus (Rare)", "Purple Falcon (Rare)", "Red Dragon (Rare)", "White Pegasus (Rare)", "Frostwave Legends Penguin (Rare)", "Phantom Genesis Dragon (Rare)", "Eternal Strike Leviathan (Rare)", "Polaris Owl (Rare)", "Phase Mantis (Rare)", "Reactor Beast (Rare)",
-    "Blue Pheonix (Epic)", "Blue Firecaster (Epic)", "Golden Pheonix (Epic)", "Red Firecaster (Epic)", "Green Firecaster (Epic)", "White Pheonix (Epic)", "Dark Legends Manticore (Epic)", "Ultimate Supernova Pegasus (Epic)", "Lightning Strike Phantom (Epic)", "Golden Viking (Epic)", "Glacier Lynx (Epic)", "Nebula Moth (Epic)", "Plasma Ravager (Epic)",
-    "Infernal Dragon (Unique)", "Ultra Birdie (Unique)", "Magic Butterfly (Unique)", "Aether Spirit Bunny (Unique)", "Cybernetic Showdown Dragon (Unique)", "Darkstar Hunter (Unique)", "Muscle Sensei (Unique)", "Neon Guardian (Unique)", "Tricefrost Hydra (Unique)", "Orbit Jelly (Unique)", "Titan Reactor (Unique)",
-    "Aurora Sovereign (Unique)", "Eclipse Wyrm (Unique)", "Apex Overlord (Unique)"
+    "Blue Birdie (Basic)", "Orange Hedgehog (Basic)", "Red Kitty (Basic)", "Blue Bunny (Basic)", "Silver Dog (Basic)", "Rime Fox (Basic)", "Core Pup (Basic)",
+    "Dark Vampy (Advanced)", "Dark Golem (Advanced)", "Green Butterfly (Advanced)", "Yellow Butterfly (Advanced)", "Tuskfrost (Advanced)", "Volt Talon (Advanced)",
+    "Crimson Falcon (Rare)", "Purple Dragon (Rare)", "Orange Pegasus (Rare)", "Purple Falcon (Rare)", "Red Dragon (Rare)", "White Pegasus (Rare)", "Frostwave Legends Penguin (Rare)", "Phantom Genesis Dragon (Rare)", "Eternal Strike Leviathan (Rare)", "Polaris Owl (Rare)", "Reactor Beast (Rare)",
+    "Blue Pheonix (Epic)", "Blue Firecaster (Epic)", "Golden Pheonix (Epic)", "Red Firecaster (Epic)", "Green Firecaster (Epic)", "White Pheonix (Epic)", "Dark Legends Manticore (Epic)", "Ultimate Supernova Pegasus (Epic)", "Lightning Strike Phantom (Epic)", "Golden Viking (Epic)", "Glacier Lynx (Epic)", "Plasma Ravager (Epic)",
+    "Infernal Dragon (Unique)", "Ultra Birdie (Unique)", "Magic Butterfly (Unique)", "Aether Spirit Bunny (Unique)", "Cybernetic Showdown Dragon (Unique)", "Darkstar Hunter (Unique)", "Muscle Sensei (Unique)", "Neon Guardian (Unique)", "Tricefrost Hydra (Unique)", "Titan Reactor (Unique)",
+    "Aurora Sovereign (Unique)", "Apex Overlord (Unique)"
 }
 
 petsSection:Dropdown({
@@ -3561,41 +3190,3 @@ extrasPerfSection:Button({
     Callback = function()
     end
 })
-
-pcall(function()
-    local newTab = Window:Tab({ Title = "Nuevas Funciones", Icon = "sparkles" })
-    local newSection = newTab:Section({ Title = "Utilidades Extra", Icon = "zap" })
-
-    local autoClaimChestsActive = false
-    newSection:Toggle({
-        Title = "Auto Claim Chests",
-        Default = false,
-        Callback = function(state)
-            autoClaimChestsActive = state
-            if state then
-                task.spawn(function()
-                    while autoClaimChestsActive do
-                        pcall(function()
-                            if type(claimAlienChest) == "function" then
-                                claimAlienChest()
-                            end
-                        end)
-                        task.wait(2)
-                    end
-                end)
-            end
-        end
-    })
-
-    newSection:Button({
-        Title = "Reset Character",
-        Callback = function()
-            pcall(function()
-                local hum = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
-                if hum then
-                    hum.Health = 0
-                end
-            end)
-        end
-    })
-end)
