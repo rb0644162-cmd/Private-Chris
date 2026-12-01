@@ -2651,6 +2651,162 @@ killsSection:Toggle({
     end
 })
 
+local tradeTab = Window:Tab({ Title = "Trade", Icon = "repeat-2" })
+local tradeDuelSection = tradeTab:Section({ Title = "Duel Minigame (ArmWrestle)", Icon = "target" })
+
+local autoPerfectEnabled = false
+local usePingCompensation = true
+local perfectTolerance = 0.025
+local firedThisRound = false
+local lastRoundKey = ""
+local duelRenderConnection = nil
+
+local function getArmWrestleElements()
+    local plazaDuel = PlayerGui:FindFirstChild("PlazaDuel")
+    if not (plazaDuel and plazaDuel:IsA("ScreenGui") and plazaDuel.Enabled) then
+        return nil
+    end
+
+    local viewport = plazaDuel:FindFirstChild("Viewport")
+    local match = viewport and viewport:FindFirstChild("Match")
+    local content = match and match:FindFirstChild("Content")
+    local armWrestle = content and content:FindFirstChild("ArmWrestle")
+    if not (armWrestle and armWrestle:IsA("GuiObject") and armWrestle.Visible) then
+        return nil
+    end
+
+    local meter = armWrestle:FindFirstChild("Meter")
+    local track = meter and meter:FindFirstChild("Track")
+    local pointer = track and track:FindFirstChild("Pointer")
+    local perfect = track and track:FindFirstChild("Perfect")
+    local pressBtn = armWrestle:FindFirstChild("Press")
+
+    if pointer and perfect and pressBtn then
+        return armWrestle, track, pointer, perfect, pressBtn
+    end
+    return nil
+end
+
+local function firePressButton(pressBtn)
+    if not pressBtn then
+        return
+    end
+
+    if typeof(firesignal) == "function" then
+        pcall(function()
+            firesignal(pressBtn.Activated)
+        end)
+        pcall(function()
+            firesignal(pressBtn.MouseButton1Click)
+        end)
+    end
+end
+
+local function startAutoPerfect()
+    if duelRenderConnection then
+        duelRenderConnection:Disconnect()
+        duelRenderConnection = nil
+    end
+
+    firedThisRound = false
+    lastRoundKey = ""
+
+    duelRenderConnection = runService.RenderStepped:Connect(function()
+        if not autoPerfectEnabled then
+            return
+        end
+
+        local _, _, pointer, perfect, pressBtn = getArmWrestleElements()
+        if not (pointer and perfect and pressBtn) then
+            firedThisRound = false
+            lastRoundKey = ""
+            return
+        end
+
+        if not pressBtn.Interactable then
+            firedThisRound = false
+            return
+        end
+
+        local targetCenter = perfect.Position.X.Scale + (perfect.Size.X.Scale * 0.5)
+        local roundKey = string.format("%.4f", targetCenter)
+        if roundKey ~= lastRoundKey then
+            lastRoundKey = roundKey
+            firedThisRound = false
+        end
+
+        if firedThisRound then
+            return
+        end
+
+        local pointerX = pointer.Position.X.Scale
+
+        local leadOffset = 0
+        if usePingCompensation then
+            local pingMs = 0
+            pcall(function()
+                pingMs = statsService.Network.ServerStatsItem["Data Ping"]:GetValue()
+            end)
+            local pingSeconds = math.clamp(pingMs / 1000, 0, 0.25)
+            leadOffset = pingSeconds * 1.1
+        end
+
+        local effectiveTolerance = math.min(perfect.Size.X.Scale * 0.45, perfectTolerance) + leadOffset
+        if math.abs(pointerX - targetCenter) <= effectiveTolerance then
+            firedThisRound = true
+            firePressButton(pressBtn)
+        end
+    end)
+end
+
+local function stopAutoPerfect()
+    autoPerfectEnabled = false
+    if duelRenderConnection then
+        duelRenderConnection:Disconnect()
+        duelRenderConnection = nil
+    end
+end
+
+tradeDuelSection:Toggle({
+    Title = "Auto Perfect (+2 Power)",
+    Desc = "Oprime automáticamente cuando el puntero pasa por la zona Perfect",
+    Default = false,
+    Callback = function(state)
+        autoPerfectEnabled = state
+        if state then
+            startAutoPerfect()
+        else
+            stopAutoPerfect()
+        end
+    end
+})
+
+tradeDuelSection:Toggle({
+    Title = "Compensar Ping",
+    Desc = "Adelanta ligeramente el disparo según tu latencia para clavar el Perfect",
+    Default = true,
+    Callback = function(state)
+        usePingCompensation = state
+    end
+})
+
+tradeDuelSection:Slider({
+    Title = "Tolerancia al centro",
+    Desc = "Qué tan cerca del centro de Perfect dispara (menor = más preciso)",
+    Step = 0.005,
+    Value = {
+        Min = 0.005,
+        Max = 0.050,
+        Default = perfectTolerance
+    },
+    Callback = function(val)
+        local num = tonumber(val)
+        if num and num > 0 then
+            perfectTolerance = num
+        end
+    end
+})
+
 local emotesTab = Window:Tab({ Title = "Emotes", Icon = "smile" })
 local emotesSection = emotesTab:Section({ Title = "Emotes", Icon = "sparkles" })
 
