@@ -1,5 +1,4 @@
 local WindUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"))()
-
 WindUI:AddTheme({
 	Name = "RedTranslucent",
 	Accent = Color3.fromHex("B30000"),
@@ -10,7 +9,6 @@ WindUI:AddTheme({
 	Button = Color3.fromHex("4D0808"),
 	Icon = Color3.fromHex("FF3333"),
 })
-
 WindUI.TransparencyValue = 0.45
 WindUI:SetTheme("RedTranslucent")
 
@@ -46,13 +44,11 @@ local workspaceService = game:GetService("Workspace")
 local userInputService = game:GetService("UserInputService")
 local virtualUser = game:GetService("VirtualUser")
 local runService = game:GetService("RunService")
-
 local localPlayer = players.LocalPlayer
 local PlayerGui = localPlayer:WaitForChild("PlayerGui")
 local RS = replicatedStorage
 
 getgenv().ShowHealthBars = true
-
 local state = { AutoPunch = false }
 local autoSell = { Enabled = false, Conn = nil, SellInterval = 0.3, LastSell = 0, Status = "Idle", Sold = 0, KeepOnePerType = false, SelectedPets = {} }
 local autoEvo = { Enabled = false, Conn = nil, EvoInterval = 0.5, LastEvo = 0, Status = "Idle", Evolved = 0, KeepOneBase = false, SelectedPets = {} }
@@ -142,32 +138,27 @@ ClaimCalendar.Enabled = false
 do
 	local rEvents = RS:FindFirstChild("rEvents") or RS:WaitForChild("rEvents", 5)
 	local adventRemote = rEvents and rEvents:FindFirstChild("adventCalendarRemote")
-
 	local okConfig, AdventCalendarConfig = pcall(function()
 		local shared = RS:FindFirstChild("shared")
 		local config = shared and shared:FindFirstChild("config")
 		local mod = config and config:FindFirstChild("AdventCalendarConfig")
 		return mod and require(mod) or nil
 	end)
-
 	local okCal, AdventCalendar = pcall(function()
 		local shared = RS:FindFirstChild("shared")
 		local modules = shared and shared:FindFirstChild("modules")
 		local mod = modules and modules:FindFirstChild("AdventCalendar")
 		return mod and require(mod) or nil
 	end)
-
 	local okRep, ReplicatorClient = pcall(function()
 		local packages = RS:FindFirstChild("packages")
 		local mod = packages and packages:FindFirstChild("ReplicatorClient")
 		return mod and require(mod) or nil
 	end)
-
 	local dataReplica = (okRep and ReplicatorClient and ReplicatorClient.get) and ReplicatorClient.get("Data") or nil
 	local firstDay = (okConfig and AdventCalendarConfig and AdventCalendarConfig.FIRST_DAY) or 5
 	local totalDays = (okConfig and AdventCalendarConfig and AdventCalendarConfig.TOTAL_DAYS) or 25
 	local claimCooldown = math.max((okConfig and AdventCalendarConfig and AdventCalendarConfig.CLAIM_COOLDOWN) or 0.25, 0.25)
-
 	local worker = nil
 
 	function ClaimCalendar.SendClaim(day)
@@ -268,7 +259,6 @@ do
 		local shouldStop = function()
 			return (not forceRun) and (not ClaimQuests.Enabled)
 		end
-
 		for _, questObj in ipairs(getQuestObjects()) do
 			if shouldStop() then
 				break
@@ -280,7 +270,6 @@ do
 				task.wait(0.2)
 			end
 		end
-
 		if ClaimQuests.UseUISignal then
 			local playerGui = localPlayer:FindFirstChild("PlayerGui")
 			local questsGui = playerGui and playerGui:FindFirstChild("questsGui")
@@ -445,36 +434,42 @@ task.spawn(function()
 		end
 		p.CharacterAdded:Connect(setupCharacter)
 	end
-
 	players.PlayerAdded:Connect(function(player)
 		player.CharacterAdded:Connect(setupCharacter)
 	end)
 end)
 
-local REGULAR_BOSS_NAMES = { "Boss1", "Boss2", "Boss3", "Boss4", "Boss5", "RainbowBoss" }
-local REGULAR_BOSS_FULL = {
-	["Boss1"] = "Common Boss",
-	["Boss2"] = "Rare Boss",
-	["Boss3"] = "Epic Boss",
-	["Boss4"] = "Legendary Boss",
-	["Boss5"] = "Mythical Boss",
-	["RainbowBoss"] = "Rainbow Boss",
+-- ==========================================
+-- BOSSES (CAJA DE TEXTO + BOTÓN + RECLAMO CON TECLA E AL MORIR)
+-- ==========================================
+local BossState = {
+	AutoFarmBoss = false,
+	CurrentBoss = "None",
+	TargetFilter = "",
+	SearchHistory = {},
 }
+local BossCache = { Arena = nil, LastCheck = 0 }
 
-local SelectedBosses = {}
-for _, n in ipairs(REGULAR_BOSS_NAMES) do
-	SelectedBosses[n] = true
+local function normalizeBossStr(s)
+	return string.lower(tostring(s or "")):gsub("%s+", "")
 end
 
-local BossState = { AutoFarmBoss = false, CurrentBoss = "None" }
-local BossCache = { Arena = nil, LastCheck = 0 }
+local function matchesBossFilter(modelName)
+	local q = BossState.TargetFilter
+	if not q or q == "" then
+		return true
+	end
+	local nModel = normalizeBossStr(modelName)
+	local nQuery = normalizeBossStr(q)
+	return nModel == nQuery or string.find(nModel, nQuery, 1, true) ~= nil
+end
 
 local function getBossTargets()
 	local bosses, seen = {}, {}
 	local myChar = localPlayer.Character
 	local function add(m)
 		if m and m:IsA("Model") and m ~= myChar and not seen[m] and m:IsDescendantOf(workspaceService) then
-			if not SelectedBosses[m.Name] then
+			if not matchesBossFilter(m.Name) then
 				return
 			end
 			seen[m] = true
@@ -496,15 +491,11 @@ local function getBossTargets()
 	end
 	if BossCache.Arena then
 		for _, obj in ipairs(BossCache.Arena:GetChildren()) do
-			if SelectedBosses[obj.Name] then
-				add(obj)
-			end
+			add(obj)
 		end
 	end
 	for _, m in ipairs(game:GetService("CollectionService"):GetTagged("BossEventBoss")) do
-		if SelectedBosses[m.Name] then
-			add(m)
-		end
+		add(m)
 	end
 	return bosses
 end
@@ -557,7 +548,26 @@ local function readBossHealth(model)
 	return nil, nil
 end
 
-local function bossAttackOnce(model, hitbox)
+local function tpAboveBossLookDown(model, extraY)
+	local character = localPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root or not model then
+		return
+	end
+	local head = model:FindFirstChild("Head", true)
+	local basePos
+	if head and head:IsA("BasePart") then
+		basePos = head.Position + Vector3.new(0, (head.Size.Y * 0.5) + (extraY or 5), 0)
+	else
+		local cf, size = model:GetBoundingBox()
+		basePos = cf.Position + Vector3.new(0, (size.Y * 0.5) + (extraY or 5), 0)
+	end
+	root.CFrame = CFrame.lookAt(basePos, basePos - Vector3.new(0, 1, 0))
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+end
+
+local function bossAttackOnce(model, hitbox, extraY)
 	local character = localPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -569,14 +579,13 @@ local function bossAttackOnce(model, hitbox)
 	if punch and punch.Parent == backpack then
 		humanoid:EquipTool(punch)
 	end
-	local head = model:FindFirstChild("Head", true)
-	local headPos = head and head.Position or (hitbox.Position + Vector3.new(0, hitbox.Size.Y * 0.35, 0))
-	root.CFrame = CFrame.lookAt(headPos + Vector3.new(0, 8, 0), headPos)
-	root.AssemblyLinearVelocity = Vector3.zero
-	root.AssemblyAngularVelocity = Vector3.zero
+	if punch and punch:FindFirstChild("attackTime") then
+		punch.attackTime.Value = 0
+	end
+	tpAboveBossLookDown(model, extraY or 5)
 	local leftHand = character:FindFirstChild("LeftHand")
 	local rightHand = character:FindFirstChild("RightHand")
-	if leftHand and rightHand then
+	if hitbox and leftHand and rightHand and type(firetouchinterest) == "function" then
 		pcall(function()
 			firetouchinterest(hitbox, rightHand, 0)
 			firetouchinterest(hitbox, rightHand, 1)
@@ -600,57 +609,131 @@ end
 
 local claimedBossChests = setmetatable({}, { __mode = "k" })
 
-local function findBossChest()
-	for _, c in ipairs(game:GetService("CollectionService"):GetTagged("BossEventChest")) do
-		if c:IsDescendantOf(workspaceService) and not claimedBossChests[c] then
-			local prompt = c:FindFirstChild("bossChestPrompt", true)
-			local part = (prompt and prompt.Parent) or (c:IsA("BasePart") and c) or (c:IsA("Model") and (c.PrimaryPart or c:FindFirstChildWhichIsA("BasePart", true)))
-			if part and part:IsA("BasePart") then
-				return c, prompt, part
-			end
-		end
+local function resolvePartFromObj(obj)
+	if not obj then
+		return nil
 	end
-	for _, d in ipairs(workspaceService:GetDescendants()) do
-		if d:IsA("ProximityPrompt") and d.Name == "bossChestPrompt" then
-			local p = d.Parent
-			if p and p:IsA("Attachment") then
-				p = p.Parent
-			end
-			if p and p:IsA("BasePart") and not claimedBossChests[p] then
-				return p, d, p
-			end
-		end
+	if obj:IsA("BasePart") then
+		return obj
 	end
-	return nil
+	if obj:IsA("Attachment") and obj.Parent and obj.Parent:IsA("BasePart") then
+		return obj.Parent
+	end
+	if obj:IsA("Model") then
+		return obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+	end
+	return obj:FindFirstChildWhichIsA("BasePart", true)
 end
 
-local function claimBossChest(chest, prompt, part)
-	claimedBossChests[chest] = true
-	task.wait(0.3)
-	local char = localPlayer.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if root and part.Parent then
+local function pressKeyE(prompt)
+	if prompt and prompt.Parent then
 		pcall(function()
-			root.CFrame = CFrame.lookAt(part.Position + Vector3.new(0, 3, 4), part.Position)
-			root.AssemblyLinearVelocity = Vector3.zero
+			if type(prompt.InputHoldBegin) == "function" then
+				prompt:InputHoldBegin()
+			end
 		end)
 	end
-	task.wait(0.2)
-	local attempts = 0
-	while BossState.AutoFarmBoss and chest.Parent and attempts < 6 do
-		attempts = attempts + 1
-		local fired = false
-		if prompt and prompt.Parent and type(fireproximityprompt) == "function" then
-			fired = pcall(fireproximityprompt, prompt)
+	pcall(function()
+		virtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+		task.wait(0.12)
+		virtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+	end)
+	if prompt and prompt.Parent then
+		pcall(function()
+			if type(prompt.InputHoldEnd) == "function" then
+				prompt:InputHoldEnd()
+			end
+		end)
+	end
+end
+
+local function findBossChest(nearPos)
+	local bestChest, bestPrompt, bestPart = nil, nil, nil
+	local bestDist = math.huge
+
+	-- 1. Cofres etiquetados como BossEventChest
+	for _, c in ipairs(game:GetService("CollectionService"):GetTagged("BossEventChest")) do
+		if c:IsDescendantOf(workspaceService) and not claimedBossChests[c] then
+			local prompt = c:FindFirstChildWhichIsA("ProximityPrompt", true)
+			local part = resolvePartFromObj(c)
+			if part then
+				local d = nearPos and (nearPos - part.Position).Magnitude or 0
+				if d < bestDist then
+					bestChest, bestPrompt, bestPart, bestDist = c, prompt, part, d
+				end
+			end
 		end
-		if not fired then
+	end
+
+	-- 2. ProximityPrompts de cofre/boss o cerca de donde murió el boss
+	for _, d in ipairs(workspaceService:GetDescendants()) do
+		if d:IsA("ProximityPrompt") and d.Enabled then
+			local n = string.lower(d.Name)
+			local act = string.lower(d.ActionText or "")
+			local objTxt = string.lower(d.ObjectText or "")
+			local isChestPrompt = string.find(n, "chest", 1, true) ~= nil
+				or string.find(n, "boss", 1, true) ~= nil
+				or string.find(act, "claim", 1, true) ~= nil
+				or string.find(act, "open", 1, true) ~= nil
+				or string.find(objTxt, "chest", 1, true) ~= nil
+			local part = resolvePartFromObj(d.Parent)
+			if part and not claimedBossChests[part] then
+				local dist = nearPos and (nearPos - part.Position).Magnitude or 0
+				if (isChestPrompt and (not nearPos or dist <= 220)) or (nearPos and dist <= 65) then
+					if dist < bestDist then
+						bestChest, bestPrompt, bestPart, bestDist = part, d, part, dist
+					end
+				end
+			end
+		end
+	end
+
+	-- 3. Cualquier parte/modelo de cofre cerca del boss muerto
+	if not bestPart and nearPos then
+		for _, obj in ipairs(workspaceService:GetDescendants()) do
+			if (obj:IsA("Model") or obj:IsA("BasePart")) and not claimedBossChests[obj] then
+				local lowerName = string.lower(obj.Name)
+				if string.find(lowerName, "chest", 1, true) or string.find(lowerName, "reward", 1, true) or string.find(lowerName, "crate", 1, true) then
+					local part = resolvePartFromObj(obj)
+					if part then
+						local dist = (nearPos - part.Position).Magnitude
+						if dist <= 160 and dist < bestDist then
+							local prompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true)
+							bestChest, bestPrompt, bestPart, bestDist = obj, prompt, part, dist
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return bestChest, bestPrompt, bestPart
+end
+
+local function claimBossChestAfterKill(chest, prompt, part, activeCheck)
+	if not part or not part.Parent then
+		return
+	end
+	if chest then
+		claimedBossChests[chest] = true
+	end
+	claimedBossChests[part] = true
+
+	local attempts = 0
+	while activeCheck() and part.Parent and attempts < 12 do
+		attempts = attempts + 1
+		local char = localPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root and part.Parent then
 			pcall(function()
-				virtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-				task.wait(0.1)
-				virtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+				root.CFrame = CFrame.lookAt(part.Position + Vector3.new(0, 2.5, 3.5), part.Position)
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.AssemblyAngularVelocity = Vector3.zero
 			end)
 		end
-		task.wait(0.5)
+		task.wait(0.12)
+		pressKeyE(prompt)
+		task.wait(0.25)
 	end
 end
 
@@ -659,20 +742,11 @@ local function startAutoFarmBoss()
 		return
 	end
 	BossState.AutoFarmBoss = true
-	local lastChestCheck = 0
 	task.spawn(function()
+		local trackedBoss = nil
+		local lastBossPos = nil
 		while BossState.AutoFarmBoss do
 			pcall(function()
-				local chest, prompt, part
-				if tick() - lastChestCheck >= 1 then
-					lastChestCheck = tick()
-					chest, prompt, part = findBossChest()
-				end
-				if chest and part and chest:GetAttribute("BossChestEmerging") ~= true then
-					BossState.CurrentBoss = "Claiming chest..."
-					claimBossChest(chest, prompt, part)
-					return
-				end
 				local char = localPlayer.Character
 				local hrp = char and char:FindFirstChild("HumanoidRootPart")
 				local target, bestDist = nil, math.huge
@@ -686,19 +760,45 @@ local function startAutoFarmBoss()
 						end
 					end
 				end
-				if not target then
+
+				if target then
+					trackedBoss = target
+					local part2 = target:FindFirstChild("BossDamageHitbox", true) or target.PrimaryPart or target:FindFirstChildWhichIsA("BasePart", true)
+					if part2 then
+						lastBossPos = part2.Position
+					end
+					local hitbox = target:FindFirstChild("BossDamageHitbox", true)
+					if not (hitbox and hitbox:IsA("BasePart")) then
+						hitbox = ensureBossHitbox(target)
+					end
+					if hitbox then
+						BossState.CurrentBoss = tostring(target.Name)
+						bossAttackOnce(target, hitbox, 5)
+					end
+				else
+					-- Reclamar cofre DESPUÉS de que el boss murió (con tecla E)
+					if trackedBoss ~= nil then
+						trackedBoss = nil
+						local waitStart = tick()
+						local chest, prompt, part = nil, nil, nil
+						while BossState.AutoFarmBoss and (tick() - waitStart) < 3.5 do
+							chest, prompt, part = findBossChest(lastBossPos or (hrp and hrp.Position))
+							if part then
+								break
+							end
+							task.wait(0.15)
+						end
+						if part then
+							BossState.CurrentBoss = "Claiming Chest [E]..."
+							claimBossChestAfterKill(chest, prompt, part, function()
+								return BossState.AutoFarmBoss
+							end)
+						end
+						lastBossPos = nil
+						return
+					end
 					BossState.CurrentBoss = "Waiting for boss..."
-					return
 				end
-				local hitbox = target:FindFirstChild("BossDamageHitbox", true)
-				if not (hitbox and hitbox:IsA("BasePart")) then
-					hitbox = ensureBossHitbox(target)
-				end
-				if not hitbox then
-					return
-				end
-				BossState.CurrentBoss = REGULAR_BOSS_FULL[target.Name] or target.Name
-				bossAttackOnce(target, hitbox)
 			end)
 			task.wait(0.01)
 		end
@@ -1049,6 +1149,496 @@ local function stopAutoEvo()
 	autoEvo.Status = "Idle"
 end
 
+-- ==========================================
+-- MÓDULO NAVIDAD (CHRISTMAS EVENT)
+-- ==========================================
+local CHRISTMAS_SHOP_ITEMS = {
+	"Candy Cane",
+	"Festive Present",
+	"Snowflake Aura",
+	"Gingerbread Pet",
+	"Frosty Reindeer",
+	"Santa Hat",
+	"Ornament Chest",
+	"Holiday Boost",
+}
+
+local SelectedChristmasShopItems = {}
+for _, itemName in ipairs(CHRISTMAS_SHOP_ITEMS) do
+	SelectedChristmasShopItems[itemName] = false
+end
+
+local ChristmasState = {
+	AutoBoss = false,
+	AutoQuests = false,
+	AutoHouseChest = false,
+	AutoShop = false,
+	CurrentStatus = "Idle",
+	BossFilter = "",
+	BossHeightOffset = 5,
+	HouseKeyMode = "All",
+	SelectedShopItem = "",
+}
+
+local function matchesChristmasBossFilter(modelName)
+	local q = ChristmasState.BossFilter
+	if not q or q == "" then
+		return true
+	end
+	local nModel = normalizeBossStr(modelName)
+	local nQuery = normalizeBossStr(q)
+	return nModel == nQuery or string.find(nModel, nQuery, 1, true) ~= nil
+end
+
+local function findChristmasRemoteByName(targetName)
+	local targetLower = string.lower(targetName)
+	local searchRoots = {
+		RS:FindFirstChild("rEvents"),
+		RS:FindFirstChild("packages") and RS.packages:FindFirstChild("Net"),
+		RS,
+	}
+	for _, root in ipairs(searchRoots) do
+		if root then
+			local direct = root:FindFirstChild(targetName, true)
+			if direct and (direct:IsA("RemoteEvent") or direct:IsA("RemoteFunction")) then
+				return direct
+			end
+			for _, obj in ipairs(root:GetDescendants()) do
+				if (obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction")) and string.find(string.lower(obj.Name), targetLower, 1, true) then
+					return obj
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function getChristmasBossTargets()
+	local list, seen = {}, {}
+	local myChar = localPlayer.Character
+	local function tryAdd(obj)
+		if obj and obj:IsA("Model") and obj ~= myChar and not seen[obj] and obj:IsDescendantOf(workspaceService) then
+			if matchesChristmasBossFilter(obj.Name) then
+				seen[obj] = true
+				table.insert(list, obj)
+			end
+		end
+	end
+
+	for _, tagName in ipairs({ "ChristmasBoss", "BossEventBoss" }) do
+		for _, m in ipairs(game:GetService("CollectionService"):GetTagged(tagName)) do
+			tryAdd(m)
+		end
+	end
+
+	for _, d in ipairs(workspaceService:GetDescendants()) do
+		if d:IsA("Model") and string.find(string.lower(d.Name), "christmas", 1, true) and matchesChristmasBossFilter(d.Name) then
+			tryAdd(d)
+		elseif d.Name == "ChristmasBossSpawn" then
+			for _, child in ipairs(d:GetDescendants()) do
+				if child:IsA("Model") and matchesChristmasBossFilter(child.Name) then
+					tryAdd(child)
+				end
+			end
+		end
+	end
+
+	return list
+end
+
+local function getChristmasBossHealth(model)
+	local aliveAttr = model:GetAttribute("ChristmasBossAlive")
+	if aliveAttr == false then
+		return 0, 100
+	end
+	local stats = model:FindFirstChild("stats")
+	local hp = stats and stats:FindFirstChild("Health")
+	local mx = stats and stats:FindFirstChild("MaxHealth")
+	if hp and hp:IsA("ValueBase") and type(hp.Value) == "number" then
+		return hp.Value, (mx and tonumber(mx.Value)) or hp.Value
+	end
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if hum then
+		return hum.Health, hum.MaxHealth
+	end
+	local attrHp = tonumber(model:GetAttribute("Health"))
+	if attrHp then
+		return attrHp, tonumber(model:GetAttribute("MaxHealth")) or attrHp
+	end
+	return nil, nil
+end
+
+local function punchChristmasBoss(model)
+	local char = localPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not char or not hum or hum.Health <= 0 then
+		return
+	end
+	tpAboveBossLookDown(model, ChristmasState.BossHeightOffset)
+
+	local backpack = localPlayer:FindFirstChild("Backpack")
+	local punch = char:FindFirstChild("Punch") or (backpack and backpack:FindFirstChild("Punch"))
+	if punch and punch.Parent == backpack then
+		hum:EquipTool(punch)
+	end
+	if punch and punch:FindFirstChild("attackTime") then
+		punch.attackTime.Value = 0
+	end
+
+	local hitbox = model:FindFirstChild("BossDamageHitbox", true) or model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+	local leftHand = char:FindFirstChild("LeftHand")
+	local rightHand = char:FindFirstChild("RightHand")
+	if hitbox and leftHand and rightHand and type(firetouchinterest) == "function" then
+		pcall(function()
+			firetouchinterest(hitbox, rightHand, 0)
+			firetouchinterest(hitbox, rightHand, 1)
+			firetouchinterest(hitbox, leftHand, 0)
+			firetouchinterest(hitbox, leftHand, 1)
+		end)
+	end
+
+	local ev = localPlayer:FindFirstChild("muscleEvent") or localPlayer:FindFirstChild("MuscleEvent")
+	if ev then
+		pcall(function()
+			ev:FireServer("punch", "leftHand")
+			ev:FireServer("punch", "rightHand")
+		end)
+	end
+
+	if punch and punch.Parent == char then
+		pcall(function()
+			punch:Activate()
+		end)
+	end
+end
+
+local function triggerPromptOrKey(prompt, part)
+	local char = localPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root and part and part.Parent then
+		pcall(function()
+			root.CFrame = CFrame.lookAt(part.Position + Vector3.new(0, 3, 4), part.Position)
+			root.AssemblyLinearVelocity = Vector3.zero
+		end)
+	end
+	task.wait(0.12)
+	pressKeyE(prompt)
+end
+
+task.spawn(function()
+	local trackedXmasBoss = nil
+	local lastXmasBossPos = nil
+	while true do
+		if ChristmasState.AutoBoss then
+			pcall(function()
+				local char = localPlayer.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				local targets = getChristmasBossTargets()
+				local chosen = nil
+				for _, m in ipairs(targets) do
+					local hp = getChristmasBossHealth(m)
+					if hp == nil or hp > 0 then
+						chosen = m
+						break
+					end
+				end
+				if chosen then
+					trackedXmasBoss = chosen
+					local part2 = chosen:FindFirstChild("BossDamageHitbox", true) or chosen.PrimaryPart or chosen:FindFirstChildWhichIsA("BasePart", true)
+					if part2 then
+						lastXmasBossPos = part2.Position
+					end
+					ChristmasState.CurrentStatus = "Boss: " .. tostring(chosen.Name)
+					punchChristmasBoss(chosen)
+				else
+					if trackedXmasBoss ~= nil then
+						trackedXmasBoss = nil
+						local waitStart = tick()
+						local chest, prompt, part = nil, nil, nil
+						while ChristmasState.AutoBoss and (tick() - waitStart) < 3.5 do
+							chest, prompt, part = findBossChest(lastXmasBossPos or (hrp and hrp.Position))
+							if part then
+								break
+							end
+							task.wait(0.15)
+						end
+						if part then
+							ChristmasState.CurrentStatus = "Reclamando cofre [E] tras matar boss..."
+							claimBossChestAfterKill(chest, prompt, part, function()
+								return ChristmasState.AutoBoss
+							end)
+						end
+						lastXmasBossPos = nil
+						return
+					end
+					ChristmasState.CurrentStatus = "Esperando Christmas Boss..."
+				end
+			end)
+			task.wait(0.02)
+		else
+			trackedXmasBoss = nil
+			task.wait(0.25)
+		end
+	end
+end)
+
+-- Auto Christmas Quests completo (hace la misión y la reclama)
+local function getActiveChristmasQuestInfo()
+	local questsRoot = localPlayer:FindFirstChild("Quests")
+	local storyQuests = questsRoot and (questsRoot:FindFirstChild("Story Quests") or questsRoot:FindFirstChild("StoryQuests"))
+	if not storyQuests then
+		return nil
+	end
+
+	for _, groupObj in ipairs(storyQuests:GetChildren()) do
+		for idx, item in ipairs(groupObj:GetChildren()) do
+			local doneVal = item:FindFirstChild("Completed") or item:FindFirstChild("IsCompleted") or item:FindFirstChild("Done")
+			local isDone = (doneVal and doneVal:IsA("BoolValue") and doneVal.Value == true) or (item:GetAttribute("Completed") == true)
+
+			local claimedVal = item:FindFirstChild("Claimed") or item:FindFirstChild("Collected")
+			local isClaimed = (claimedVal and claimedVal:IsA("BoolValue") and claimedVal.Value == true) or (item:GetAttribute("Claimed") == true)
+
+			if not isClaimed then
+				local progObj = item:FindFirstChild("Progress") or item:FindFirstChild("Current") or item:FindFirstChild("Value")
+				local goalObj = item:FindFirstChild("Goal") or item:FindFirstChild("Required") or item:FindFirstChild("Max")
+				local prog = (progObj and tonumber(progObj.Value)) or tonumber(item:GetAttribute("Progress")) or 0
+				local goal = (goalObj and tonumber(goalObj.Value)) or tonumber(item:GetAttribute("Goal")) or 1
+
+				local textBlob = string.lower(
+					tostring(groupObj.Name) .. " " ..
+					tostring(item.Name) .. " " ..
+					tostring(item:GetAttribute("Title") or "") .. " " ..
+					tostring(item:GetAttribute("Description") or "") .. " " ..
+					tostring(item:GetAttribute("Type") or "") .. " " ..
+					tostring(item:GetAttribute("Target") or "")
+				)
+
+				for _, child in ipairs(item:GetDescendants()) do
+					if child:IsA("StringValue") then
+						textBlob = textBlob .. " " .. string.lower(child.Name .. " " .. child.Value)
+					end
+				end
+
+				return {
+					group = groupObj.Name,
+					index = idx,
+					instance = item,
+					isDone = isDone or (prog >= goal and goal > 0),
+					progress = prog,
+					goal = goal,
+					rawText = textBlob,
+				}
+			end
+		end
+	end
+	return nil
+end
+
+local function performChristmasQuestAction(qInfo)
+	local txt = qInfo.rawText
+	local ev = localPlayer:FindFirstChild("muscleEvent") or localPlayer:FindFirstChild("MuscleEvent")
+	local char = localPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+
+	if qInfo.isDone then
+		local questRemote = findChristmasRemoteByName("christmasQuestRemote")
+		if questRemote then
+			ChristmasState.CurrentStatus = "Reclamando Quest: " .. tostring(qInfo.group) .. " #" .. tostring(qInfo.index)
+			if questRemote:IsA("RemoteFunction") then
+				pcall(function()
+					questRemote:InvokeServer("collect", qInfo.group, qInfo.index)
+				end)
+			else
+				pcall(function()
+					questRemote:FireServer("collect", qInfo.group, qInfo.index)
+				end)
+			end
+		end
+		return
+	end
+
+	if string.find(txt, "boss") or string.find(txt, "defeat") or string.find(txt, "kill") then
+		ChristmasState.CurrentStatus = "Quest (" .. qInfo.progress .. "/" .. qInfo.goal .. "): Matando Boss..."
+		for _, m in ipairs(getChristmasBossTargets()) do
+			local hp = getChristmasBossHealth(m)
+			if hp == nil or hp > 0 then
+				punchChristmasBoss(m)
+				return
+			end
+		end
+	end
+
+	if string.find(txt, "chest") or string.find(txt, "house") or string.find(txt, "open") then
+		ChristmasState.CurrentStatus = "Quest (" .. qInfo.progress .. "/" .. qInfo.goal .. "): Abriendo Cofres..."
+		local openRemote = findChristmasRemoteByName("christmasHouseOpenChest")
+		for _, d in ipairs(workspaceService:GetDescendants()) do
+			if d:IsA("ProximityPrompt") and d.Name == "christmasHouseChestPrompt" and d.Enabled then
+				local part = resolvePartFromObj(d.Parent)
+				if part and root then
+					root.CFrame = CFrame.lookAt(part.Position + Vector3.new(0, 3, 4), part.Position)
+					if openRemote and openRemote:IsA("RemoteEvent") then
+						openRemote:FireServer(part.Parent or part)
+					else
+						pressKeyE(d)
+					end
+					return
+				end
+			end
+		end
+	end
+
+	if string.find(txt, "rep") or string.find(txt, "strength") or string.find(txt, "lift") or string.find(txt, "weight") or string.find(txt, "push") or string.find(txt, "sit") or string.find(txt, "train") then
+		ChristmasState.CurrentStatus = "Quest (" .. qInfo.progress .. "/" .. qInfo.goal .. "): Entrenando Reps..."
+		if ev then
+			for _ = 1, 20 do
+				ev:FireServer("rep")
+			end
+		end
+		return
+	end
+
+	if string.find(txt, "punch") or string.find(txt, "hit") or string.find(txt, "durability") then
+		ChristmasState.CurrentStatus = "Quest (" .. qInfo.progress .. "/" .. qInfo.goal .. "): Golpeando..."
+		if ev then
+			for _ = 1, 10 do
+				ev:FireServer("punch", "leftHand")
+				ev:FireServer("punch", "rightHand")
+			end
+		end
+		return
+	end
+
+	ChristmasState.CurrentStatus = "Quest (" .. qInfo.progress .. "/" .. qInfo.goal .. "): Buscando Spot..."
+	for _, spot in ipairs(workspaceService:GetDescendants()) do
+		if spot.Name == "ChristmasQuestSpot" then
+			local part = resolvePartFromObj(spot)
+			local prompt = spot:FindFirstChildWhichIsA("ProximityPrompt", true)
+			if part and prompt and prompt.Enabled then
+				triggerPromptOrKey(prompt, part)
+				return
+			end
+		end
+	end
+end
+
+task.spawn(function()
+	while true do
+		if ChristmasState.AutoQuests then
+			pcall(function()
+				local qInfo = getActiveChristmasQuestInfo()
+				if qInfo then
+					performChristmasQuestAction(qInfo)
+				else
+					ChristmasState.CurrentStatus = "Sin Christmas Quests pendientes"
+				end
+			end)
+			task.wait(0.15)
+		else
+			task.wait(0.3)
+		end
+	end
+end)
+
+local houseChestBusy = false
+pcall(function()
+	local openedEv = findChristmasRemoteByName("christmasHouseChestOpened")
+	if openedEv and openedEv:IsA("RemoteEvent") then
+		openedEv.OnClientEvent:Connect(function()
+			houseChestBusy = false
+		end)
+	end
+end)
+
+task.spawn(function()
+	while true do
+		if ChristmasState.AutoHouseChest and not houseChestBusy then
+			pcall(function()
+				local openRemote = findChristmasRemoteByName("christmasHouseOpenChest")
+				for _, d in ipairs(workspaceService:GetDescendants()) do
+					if not ChristmasState.AutoHouseChest then
+						break
+					end
+					if d:IsA("ProximityPrompt") and d.Name == "christmasHouseChestPrompt" and d.Enabled then
+						local part = resolvePartFromObj(d.Parent)
+						local chestContainer = part and part.Parent
+						local keyType = (chestContainer and chestContainer:GetAttribute("KeyType")) or (part and part:GetAttribute("KeyType")) or "Normal"
+						local modeOk = (ChristmasState.HouseKeyMode == "All") or (string.lower(tostring(keyType)) == string.lower(ChristmasState.HouseKeyMode))
+						if modeOk and part then
+							houseChestBusy = true
+							ChristmasState.CurrentStatus = "Abriendo cofre de casa (" .. tostring(keyType) .. ")..."
+							local char = localPlayer.Character
+							local root = char and char:FindFirstChild("HumanoidRootPart")
+							if root then
+								root.CFrame = CFrame.lookAt(part.Position + Vector3.new(0, 3, 4), part.Position)
+								root.AssemblyLinearVelocity = Vector3.zero
+							end
+							task.wait(0.15)
+							if openRemote and openRemote:IsA("RemoteEvent") then
+								openRemote:FireServer(chestContainer or part)
+							elseif openRemote and openRemote:IsA("RemoteFunction") then
+								openRemote:InvokeServer(chestContainer or part)
+							else
+								pressKeyE(d)
+							end
+							task.wait(0.8)
+							houseChestBusy = false
+						end
+					end
+				end
+			end)
+			task.wait(0.5)
+		else
+			task.wait(0.25)
+		end
+	end
+end)
+
+local function getActiveChristmasShopItems()
+	local list = {}
+	for itemName, enabled in pairs(SelectedChristmasShopItems) do
+		if enabled then
+			table.insert(list, itemName)
+		end
+	end
+	if #list == 0 and ChristmasState.SelectedShopItem ~= "" then
+		table.insert(list, ChristmasState.SelectedShopItem)
+	end
+	return list
+end
+
+task.spawn(function()
+	while true do
+		if ChristmasState.AutoShop then
+			pcall(function()
+				local items = getActiveChristmasShopItems()
+				if #items > 0 then
+					local shopRemote = findChristmasRemoteByName("ChristmasShop")
+					if shopRemote then
+						for _, itemName in ipairs(items) do
+							if not ChristmasState.AutoShop then
+								break
+							end
+							ChristmasState.CurrentStatus = "Comprando: " .. tostring(itemName)
+							if shopRemote:IsA("RemoteFunction") then
+								shopRemote:InvokeServer(itemName)
+							elseif shopRemote:IsA("RemoteEvent") then
+								shopRemote:FireServer(itemName)
+							end
+							task.wait(0.2)
+						end
+					end
+				end
+			end)
+			task.wait(0.35)
+		else
+			task.wait(0.3)
+		end
+	end
+end)
+
+-- ==========================================
+-- UI PRINCIPAL
+-- ==========================================
 local homeTab = Window:Tab({ Title = "Home", Icon = "layout-dashboard" })
 local homePlayerSection = homeTab:Section({ Title = "Player", Icon = "user" })
 homePlayerSection:Paragraph({
@@ -1081,13 +1671,10 @@ homeGameSection:Paragraph({
 
 local speedFarmTab = Window:Tab({ Title = "Speed Farm", Icon = "zap" })
 local speedSection = speedFarmTab:Section({ Title = "Farm & Funtions", Icon = "flame" })
-
 local function buildFarmStatsText(elapsed, currentStr, gainedStr, strPerSec, currentDur, gainedDur, durPerSec)
 	return "Fast Rep Time: " .. formatDuration(elapsed) .. "\n\nStrength Rate:\n" .. fmtRate(strPerSec) .. "\n\nDurability Rate:\n" .. fmtRate(durPerSec) .. "\n\nStrength: " .. formatNum(currentStr) .. " | Gained: " .. formatNum(gainedStr) .. "\nDurability: " .. formatNum(currentDur) .. " | Gained: " .. formatNum(gainedDur)
 end
-
 local farmStatsLbl = speedSection:Paragraph({ Title = "Farm Stats", Desc = buildFarmStatsText(0, 0, 0, 0, 0, 0, 0) })
-
 local repSpeedVal = 55
 speedSection:Input({
 	Title = "Velocidad de Reps",
@@ -1099,7 +1686,6 @@ speedSection:Input({
 		end
 	end,
 })
-
 speedSection:Toggle({
 	Title = "Fast Rep",
 	Default = false,
@@ -1260,9 +1846,7 @@ speedSection:Button({
 			hrp.CFrame = CFrame.new(-5099.27734, 43.5012, 11096.1963)
 		end
 		task.wait(0.2)
-		virtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-		task.wait(0.05)
-		virtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+		pressKeyE(nil)
 	end,
 })
 
@@ -1442,7 +2026,6 @@ toolsSection:Button({
 
 local rebirthsTab = Window:Tab({ Title = "Rebirths", Icon = "repeat" })
 local rbSectionPets = rebirthsTab:Section({ Title = "Rebirths Packs", Icon = "sparkles" })
-
 local bestPets = { "Swift Samurai", "Omega Overlord", "Mythic Boss Pet", "Legendary Boss Pet", "Rainbow Boss Pet", "Zeus Spark", "Epic Boss Pet" }
 local eclipsePets = { "Tribal Overlord", "Titanium Hydra", "Eclipse Devourer" }
 local repRebirthPets = { "Mythic Boss Pet", "Inferno Drake", "Omega Emperor", "Spooky Cauldron", "Prism Exchange Hydra" }
@@ -1458,7 +2041,6 @@ local function buildRebirthStatsText(modeLabel, elapsed, currentReb, gainedReb, 
 end
 
 local packsRebirthStatsLbl = rbSectionPets:Paragraph({ Title = "Rebirth Stats (Packs)", Desc = buildRebirthStatsText("Rebirths Packs", 0, 0, 0, 0, 0, getRequiredStrength()) })
-
 task.spawn(function()
 	task.wait(1)
 	local startReb = getStats().Reb
@@ -1577,7 +2159,6 @@ rbSectionPets:Toggle({
 
 local rbSectionRepPets = rebirthsTab:Section({ Title = "Rebirth Rep Pets", Icon = "zap" })
 local repPetsRebirthStatsLbl = rbSectionRepPets:Paragraph({ Title = "Rebirth Stats (Rep Pets)", Desc = buildRebirthStatsText("Rebirth Rep Pets", 0, 0, 0, 0, 0, getRequiredStrength()) })
-
 task.spawn(function()
 	task.wait(1)
 	local startReb = getStats().Reb
@@ -1685,15 +2266,12 @@ rbSectionPets:Button({
 			hrp.CFrame = CFrame.new(-8652.8672, 29.2667, 2089.2617)
 		end
 		task.wait(0.2)
-		virtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-		task.wait(0.05)
-		virtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+		pressKeyE(nil)
 	end,
 })
 
 local rbSectionNormal = rebirthsTab:Section({ Title = "Rebirth Normal", Icon = "refresh-cw" })
 local normalRebirthStatsLbl = rbSectionNormal:Paragraph({ Title = "Rebirth Stats (Normal)", Desc = buildRebirthStatsText("Rebirth Normal", 0, 0, 0, 0, 0, getRequiredStrength()) })
-
 task.spawn(function()
 	task.wait(1)
 	local startReb = getStats().Reb
@@ -1776,8 +2354,8 @@ rbSectionNormal:Toggle({
 
 local statsTab = Window:Tab({ Title = "Estadisticas", Icon = "trending-up" })
 local statsSection = statsTab:Section({ Title = "Player Stats & Damage", Icon = "activity" })
-
 local selectedTargetUser = ""
+
 local function getPlayerList()
 	local list = {}
 	for _, p in ipairs(players:GetPlayers()) do
@@ -1933,7 +2511,6 @@ local function updateStatsView(targetPlr)
 	local enemyHp = getEnemyDurabilityHealth(targetPlr)
 	local myDmg = getMyDamage()
 	local blows = calcBlowsToKill(enemyHp, myDmg)
-
 	updatePara(mainStatsLbl, "Strength: " .. formatStatValue(strVal) .. "\nGems: " .. formatStatValue(gemsVal) .. "\nRebirth: " .. formatStatValue(rebVal) .. "\nAgility: " .. formatStatValue(agiVal) .. "\nDurability: " .. formatStatValue(durVal) .. "\nKills: " .. formatStatValue(killsVal) .. "\nMuscle King Time: " .. formatStatValue(mkTimeVal) .. "\nCurrent Map: " .. (mapVal ~= nil and tostring(mapVal) or "N/A") .. "\nCustom Size: " .. formatStatValue(sizeVal) .. "\nCustom Speed: " .. formatStatValue(speedVal) .. "\nEvil Karma: " .. formatStatValue(evilVal) .. "\nGood Karma: " .. formatStatValue(goodVal))
 	updatePara(advStatsLbl, "Enemy life: " .. (enemyHp > 0 and formatStatValue(enemyHp) or "N/A") .. "\nYour damage: " .. (myDmg > 0 and formatStatValue(myDmg) or "N/A") .. "\nBlows to kill him: " .. tostring(blows))
 end
@@ -2103,7 +2680,6 @@ end)
 local crystalSection = tabPets:Section({ Title = "Auto Crystals", Icon = "gem" })
 local crystalValuesList = { "Blue Crystal", "Green Crystal", "Frost Crystal", "Mythical Crystal", "Inferno Crystal", "Legends Crystal", "Muscle Elite Crystal", "Galaxy Oracle Crystal", "Jungle Crystal", "Zero Degrees Crystal", "Industrial Crystal" }
 local selectedCrystalForOpen = ""
-
 crystalSection:Dropdown({
 	Title = "Seleccionar Cristal",
 	Values = crystalValuesList,
@@ -2113,7 +2689,6 @@ crystalSection:Dropdown({
 		print("Crystal selected for opening: " .. text)
 	end,
 })
-
 crystalSection:Toggle({
 	Title = "Auto Open Crystal",
 	Default = false,
@@ -2306,7 +2881,6 @@ petsSection:Dropdown({
 })
 
 petsSection:Paragraph({ Title = "Buy Aura & Pets", Desc = "Compra automática" })
-
 petsSection:Toggle({
 	Title = "Auto Buy Pet",
 	Default = false,
@@ -2391,13 +2965,44 @@ task.spawn(function()
 	while true do
 		if BossState.AutoFarmBoss then
 			bossStatusLbl:SetDesc(BossState.CurrentBoss)
+		else
+			bossStatusLbl:SetDesc("None")
 		end
-		task.wait(0.5)
+		task.wait(0.4)
 	end
 end)
 
+local bossNameInput = bossSectionMain:Input({
+	Title = "Nombre del Boss",
+	Value = "",
+	Callback = function(txt)
+		local q = tostring(txt or ""):gsub("^%s+", ""):gsub("%s+$", "")
+		BossState.TargetFilter = q
+		if q ~= "" then
+			table.insert(BossState.SearchHistory, q)
+		end
+	end,
+})
+
+bossSectionMain:Button({
+	Title = "Borrar Texto / Historial",
+	Callback = function()
+		BossState.TargetFilter = ""
+		table.clear(BossState.SearchHistory)
+		pcall(function()
+			if bossNameInput and type(bossNameInput.Set) == "function" then
+				bossNameInput:Set("")
+			elseif bossNameInput and type(bossNameInput.SetValue) == "function" then
+				bossNameInput:SetValue("")
+			end
+		end)
+		WindUI:Notify({ Title = "Bosses", Content = "Texto e historial borrados", Duration = 2 })
+	end,
+})
+
 bossSectionMain:Toggle({
-	Title = "Auto Farm Arena Bosses",
+	Title = "Boss Active",
+	Desc = "Mata el boss escrito y reclama el cofre con [E] al matarlo",
 	Default = false,
 	Callback = function(v)
 		if v then
@@ -2408,14 +3013,110 @@ bossSectionMain:Toggle({
 	end,
 })
 
-local bossSectionSelect = bossesTab:Section({ Title = "Arena Boss Selection", Icon = "list-checks" })
-for _, bossName in ipairs(REGULAR_BOSS_NAMES) do
-	local exactName = REGULAR_BOSS_FULL[bossName] or bossName
-	bossSectionSelect:Toggle({
-		Title = exactName,
-		Default = SelectedBosses[bossName] == true,
+local christmasTab = Window:Tab({ Title = "Navidad", Icon = "snowflake" })
+local xmasStatusSection = christmasTab:Section({ Title = "Estado del Evento", Icon = "activity" })
+local xmasStatusPara = xmasStatusSection:Paragraph({ Title = "Estado Actual", Desc = "Idle" })
+task.spawn(function()
+	while true do
+		updatePara(xmasStatusPara, ChristmasState.CurrentStatus)
+		task.wait(0.4)
+	end
+end)
+
+local xmasBossSection = christmasTab:Section({ Title = "1. Christmas Bosses", Icon = "crown" })
+local xmasBossInput = xmasBossSection:Input({
+	Title = "Nombre del Christmas Boss",
+	Value = "",
+	Callback = function(txt)
+		ChristmasState.BossFilter = tostring(txt or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	end,
+})
+xmasBossSection:Button({
+	Title = "Borrar Texto Boss",
+	Callback = function()
+		ChristmasState.BossFilter = ""
+		pcall(function()
+			if xmasBossInput and type(xmasBossInput.Set) == "function" then
+				xmasBossInput:Set("")
+			elseif xmasBossInput and type(xmasBossInput.SetValue) == "function" then
+				xmasBossInput:SetValue("")
+			end
+		end)
+		WindUI:Notify({ Title = "Navidad", Content = "Texto del boss borrado", Duration = 2 })
+	end,
+})
+xmasBossSection:Input({
+	Title = "Altura sobre la cabeza",
+	Value = "5",
+	Callback = function(v)
+		local n = tonumber(tostring(v or ""):gsub(",", "."))
+		if n and n >= 0 then
+			ChristmasState.BossHeightOffset = n
+		end
+	end,
+})
+xmasBossSection:Toggle({
+	Title = "Boss Active (Christmas)",
+	Desc = "Mata el boss navideño y reclama su cofre con [E] al morir",
+	Default = false,
+	Callback = function(v)
+		ChristmasState.AutoBoss = v
+		if not v then
+			ChristmasState.CurrentStatus = "Idle"
+		end
+	end,
+})
+
+local xmasQuestsSection = christmasTab:Section({ Title = "2. Christmas Quests", Icon = "scroll-text" })
+xmasQuestsSection:Toggle({
+	Title = "Auto Christmas Quests",
+	Desc = "Hace las misiones navideñas automáticamente y las reclama al terminar",
+	Default = false,
+	Callback = function(v)
+		ChristmasState.AutoQuests = v
+		if not v then
+			ChristmasState.CurrentStatus = "Idle"
+		end
+	end,
+})
+
+local xmasHouseSection = christmasTab:Section({ Title = "3. Christmas House Chests", Icon = "package" })
+xmasHouseSection:Dropdown({
+	Title = "Tipo de Llave",
+	Values = { "All", "Normal", "Special" },
+	Default = "All",
+	Callback = function(v)
+		ChristmasState.HouseKeyMode = tostring(v or "All")
+	end,
+})
+xmasHouseSection:Toggle({
+	Title = "Auto Open House Chests",
+	Default = false,
+	Callback = function(v)
+		ChristmasState.AutoHouseChest = v
+	end,
+})
+
+local xmasShopSection = christmasTab:Section({ Title = "4. Christmas Shop", Icon = "shopping-bag" })
+xmasShopSection:Toggle({
+	Title = "Activar Compra (Christmas Shop)",
+	Default = false,
+	Callback = function(v)
+		ChristmasState.AutoShop = v
+		if not v then
+			ChristmasState.CurrentStatus = "Idle"
+		end
+	end,
+})
+for _, shopItemName in ipairs(CHRISTMAS_SHOP_ITEMS) do
+	xmasShopSection:Toggle({
+		Title = shopItemName,
+		Default = false,
 		Callback = function(v)
-			SelectedBosses[bossName] = v
+			SelectedChristmasShopItems[shopItemName] = v
+			if v then
+				ChristmasState.SelectedShopItem = shopItemName
+			end
 		end,
 	})
 end
@@ -2423,7 +3124,6 @@ end
 local brawlTab = Window:Tab({ Title = "Brawl", Icon = "swords" })
 local brawlSection = brawlTab:Section({ Title = "Controles de Brawl", Icon = "flame" })
 getgenv().AutoJoinBrawl = false
-
 brawlSection:Toggle({
 	Title = "Join Brawl",
 	Default = false,
@@ -2561,7 +3261,6 @@ end)
 
 local tradeTab = Window:Tab({ Title = "Trade", Icon = "repeat-2" })
 local tradeDuelSection = tradeTab:Section({ Title = "Duel Minigame (ArmWrestle)", Icon = "target" })
-
 local autoPerfectEnabled = false
 local usePingCompensation = true
 local perfectTolerance = 0.025
@@ -2700,7 +3399,6 @@ tradeDuelSection:Slider({
 
 local emotesTab = Window:Tab({ Title = "Emotes", Icon = "smile" })
 local emotesSection = emotesTab:Section({ Title = "Emotes", Icon = "sparkles" })
-
 emotesSection:Button({
 	Title = "Menú Emotes",
 	Callback = function()
@@ -2713,7 +3411,6 @@ emotesSection:Button({
 
 local extrasTab = Window:Tab({ Title = "Extras", Icon = "settings" })
 local extrasSection = extrasTab:Section({ Title = "Misc y Utilidades", Icon = "wrench" })
-
 extrasSection:Toggle({
 	Title = "Mostrar Barra de Vida",
 	Default = true,
@@ -2763,7 +3460,6 @@ end
 
 local antiAfkActive = false
 local antiAfkPulseTask = nil
-
 extrasSection:Toggle({
 	Title = "Anti AFK",
 	Default = false,
@@ -2810,7 +3506,6 @@ extrasSection:Toggle({
 local lockRunning = false
 local lockConnection = nil
 local savedCFrame = nil
-
 extrasSection:Toggle({
 	Title = "Bloquear posición",
 	Default = false,
@@ -2867,7 +3562,6 @@ extrasSection:Toggle({
 })
 
 local adventSection = extrasTab:Section({ Title = "Advent Calendar", Icon = "calendar" })
-
 adventSection:Toggle({
 	Title = "Auto Claim Advent Calendar",
 	Default = false,
@@ -2896,7 +3590,6 @@ adventSection:Button({
 })
 
 local questsSection = extrasTab:Section({ Title = "Quests", Icon = "scroll-text" })
-
 questsSection:Toggle({
 	Title = "Auto Claim Quests",
 	Default = false,
@@ -2938,7 +3631,6 @@ local charExtrasSection = extrasTab:Section({ Title = "Utilidades de Personaje",
 local customSizeValue = 2
 local autoSizeActive = false
 local autoSizeTask = nil
-
 charExtrasSection:Input({
 	Title = "Número de Size",
 	Value = "2",
@@ -2980,7 +3672,6 @@ charExtrasSection:Toggle({
 local customSpeedValue = 120
 local autoSpeedActive = false
 local autoSpeedTask = nil
-
 charExtrasSection:Input({
 	Title = "Velocidad de Caminata",
 	Value = "120",
@@ -3053,7 +3744,6 @@ userInputService.JumpRequest:Connect(function()
 end)
 
 local extrasPerfSection = extrasTab:Section({ Title = "Rendimiento y Ejecución", Icon = "cpu" })
-
 extrasPerfSection:Button({
 	Title = "Anti Lag",
 	Callback = function()
