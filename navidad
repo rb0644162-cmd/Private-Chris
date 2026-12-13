@@ -1,3 +1,8 @@
+if _G.NavidadKRL_Running then
+	return
+end
+_G.NavidadKRL_Running = true
+
 local WindUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"))()
 
 WindUI:AddTheme({
@@ -128,11 +133,20 @@ local queueTeleportFn = queue_on_teleport
 	or (fluxus and fluxus.queue_on_teleport)
 	or (krnl and krnl.queue_on_teleport)
 
-local function enqueueSelfOnTeleport()
+_G.NavidadKRL_QueuedThisSession = _G.NavidadKRL_QueuedThisSession or false
+
+local function enqueueSelfOnTeleport(force)
 	if not ExtrasState.AutoExecute or type(queueTeleportFn) ~= "function" then
 		return
 	end
+	if _G.NavidadKRL_QueuedThisSession and not force then
+		return
+	end
+	_G.NavidadKRL_QueuedThisSession = true
+
 	local payload = string.format([[
+_G.NavidadKRL_Running = false
+_G.NavidadKRL_QueuedThisSession = false
 if not game:IsLoaded() then
 	game.Loaded:Wait()
 end
@@ -141,6 +155,7 @@ pcall(function()
 	loadstring(game:HttpGet(%q))()
 end)
 ]], SELF_SCRIPT_URL)
+
 	pcall(function()
 		queueTeleportFn(payload)
 	end)
@@ -1138,7 +1153,7 @@ farmBossSection:Dropdown({
 })
 
 local wantBossAuto = savedConfig and savedConfig.BossRunning == true
-farmBossSection:Toggle({
+local bossToggle = farmBossSection:Toggle({
 	Title = "Auto Farm Boss",
 	Default = wantBossAuto or false,
 	Callback = function(enabled)
@@ -1183,7 +1198,7 @@ farmKeysSection:Dropdown({
 })
 
 local wantKeysAuto = savedConfig and savedConfig.KeysRunning == true
-farmKeysSection:Toggle({
+local keysToggle = farmKeysSection:Toggle({
 	Title = "Auto Farm Keys",
 	Default = wantKeysAuto or false,
 	Callback = function(enabled)
@@ -1227,7 +1242,7 @@ shopSection:Dropdown({
 })
 
 local wantShopAuto = savedConfig and savedConfig.ShopRunning == true
-shopSection:Toggle({
+local shopToggle = shopSection:Toggle({
 	Title = "Auto Buy Shop",
 	Desc = "Compra ítems seleccionados",
 	Default = wantShopAuto or false,
@@ -1270,7 +1285,7 @@ afkSection:Button({
 	end,
 })
 
-afkSection:Toggle({
+local autoExecToggle = afkSection:Toggle({
 	Title = "Auto Execute",
 	Desc = "Guarda el estado y re-ejecuta el script al hacer rejoin",
 	Default = ExtrasState.AutoExecute,
@@ -1278,25 +1293,42 @@ afkSection:Toggle({
 		ExtrasState.AutoExecute = enabled
 		saveConfig()
 		if enabled then
-			enqueueSelfOnTeleport()
+			enqueueSelfOnTeleport(true)
 			WindUI:Notify({ Title = "Extras", Content = "Auto Execute activado", Duration = 3 })
 		else
+			_G.NavidadKRL_QueuedThisSession = false
 			WindUI:Notify({ Title = "Extras", Content = "Auto Execute desactivado", Duration = 3 })
 		end
 	end,
 })
 
-if wantBossAuto then
-	startFarmBossCycle()
-end
-if wantKeysAuto then
-	startFarmKeysLoop()
-end
-if wantShopAuto then
-	startShopLoop()
-end
-if ExtrasState.AutoExecute then
-	enqueueSelfOnTeleport()
+-- Reactivar funciones que estaban activas antes del rejoin
+task.defer(function()
+	rebuildOrder()
+	if wantBossAuto then
+		pcall(function() bossToggle:Set(true) end)
+		startFarmBossCycle()
+	end
+	if wantKeysAuto then
+		pcall(function() keysToggle:Set(true) end)
+		startFarmKeysLoop()
+	end
+	if wantShopAuto then
+		pcall(function() shopToggle:Set(true) end)
+		startShopLoop()
+	end
+	if ExtrasState.AutoExecute then
+		pcall(function() autoExecToggle:Set(true) end)
+		enqueueSelfOnTeleport(false)
+	end
+end)
+
+if localPlayer.OnTeleport then
+	localPlayer.OnTeleport:Connect(function()
+		if ExtrasState.AutoExecute then
+			enqueueSelfOnTeleport(true)
+		end
+	end)
 end
 
 task.spawn(function()
