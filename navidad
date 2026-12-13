@@ -59,6 +59,13 @@ for _, info in ipairs(XMAS_BOSS_DATA) do
 	BOSS_BY_DISPLAY[info.DisplayName] = info
 end
 
+local ORDER_MODE_ASC = "Menor a mayor"
+local ORDER_MODE_DESC = "Mayor a menor"
+local BOSS_ORDER_OPTIONS = {
+	ORDER_MODE_ASC,
+	ORDER_MODE_DESC,
+}
+
 local FARM_KEYS_OPTIONS = {
 	"Gilded Gingerbread Wanderer",
 }
@@ -85,6 +92,7 @@ local FarmBossState = {
 	Running = false,
 	SelectedMap = {},
 	Order = {},
+	SortDirection = ORDER_MODE_ASC,
 	Status = "Idle",
 	HeightOffset = 6,
 	ActiveHoverCFrame = nil,
@@ -445,7 +453,7 @@ local function tpAndClaimBossChest(bossInfo)
 			setRootCFrameClean(getOutsideChestCFrame(bossInfo, anchorPos, art))
 		end
 
-		FarmBossState.Status = string.format("Frente a %s -> Opriendo [E] (%d/20)", bossInfo.ChestName, attempt)
+		FarmBossState.Status = string.format("Frente a %s (%d/20)", bossInfo.ChestName, attempt)
 		simulateKeyE(prompt)
 		task.wait(0.22)
 
@@ -460,11 +468,18 @@ end
 
 local function rebuildOrder()
 	local list = {}
-	for _, displayName in ipairs(BOSS_NAMES_LIST) do
-		if FarmBossState.SelectedMap[displayName] then
-			table.insert(list, BOSS_BY_DISPLAY[displayName])
+	local isDescending = (FarmBossState.SortDirection == ORDER_MODE_DESC)
+	local startIdx = isDescending and #XMAS_BOSS_DATA or 1
+	local endIdx = isDescending and 1 or #XMAS_BOSS_DATA
+	local step = isDescending and -1 or 1
+
+	for i = startIdx, endIdx, step do
+		local info = XMAS_BOSS_DATA[i]
+		if FarmBossState.SelectedMap[info.DisplayName] then
+			table.insert(list, info)
 		end
 	end
+
 	FarmBossState.Order = list
 end
 
@@ -947,6 +962,32 @@ farmBossSection:Dropdown({
 			FarmBossState.SelectedMap[selected] = true
 		end
 		rebuildOrder()
+	end,
+})
+
+farmBossSection:Dropdown({
+	Title = "Orden de Farm",
+	Values = BOSS_ORDER_OPTIONS,
+	Multi = false,
+	AllowNone = false,
+	Default = ORDER_MODE_ASC,
+	Callback = function(selected)
+		local chosen = selected
+		if type(selected) == "table" then
+			for k, v in pairs(selected) do
+				if type(k) == "string" and v == true then
+					chosen = k
+					break
+				elseif type(v) == "string" and v ~= "" then
+					chosen = v
+					break
+				end
+			end
+		end
+		if chosen == ORDER_MODE_DESC or chosen == ORDER_MODE_ASC then
+			FarmBossState.SortDirection = chosen
+			rebuildOrder()
+		end
 	end,
 })
 
