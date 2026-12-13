@@ -135,28 +135,6 @@ local queueTeleportFn = queue_on_teleport
 	or (krnl and krnl.queue_on_teleport)
 
 _G.NavidadKRL_QueuedThisSession = _G.NavidadKRL_QueuedThisSession or false
-_G.NavidadKRL_AFKLoaded = _G.NavidadKRL_AFKLoaded or false
-
-local function runExternalAntiAFK(notify)
-	if _G.NavidadKRL_AFKLoaded then
-		return true
-	end
-	local ok, err = pcall(function()
-		loadstring(game:HttpGet(AFK_SCRIPT_URL))()
-	end)
-	if ok then
-		_G.NavidadKRL_AFKLoaded = true
-		if notify then
-			WindUI:Notify({ Title = "Extras", Content = "Anti-AFK ejecutado", Duration = 3 })
-		end
-		return true
-	else
-		if notify then
-			WindUI:Notify({ Title = "Extras", Content = "Error al cargar Anti-AFK: " .. tostring(err), Duration = 4 })
-		end
-		return false
-	end
-end
 
 local function enqueueSelfOnTeleport(force)
 	if not ExtrasState.AutoExecute or type(queueTeleportFn) ~= "function" then
@@ -170,7 +148,6 @@ local function enqueueSelfOnTeleport(force)
 	local payload = string.format([[
 _G.NavidadKRL_Running = false
 _G.NavidadKRL_QueuedThisSession = false
-_G.NavidadKRL_AFKLoaded = false
 if not game:IsLoaded() then
 	game.Loaded:Wait()
 end
@@ -279,16 +256,17 @@ if savedConfig then
 	end
 end
 
-local function applyElementValue(element, value)
-	if not element then
-		return
-	end
-	for _, methodName in ipairs({ "Set", "SetValue", "Select", "Refresh" }) do
-		if type(element[methodName]) == "function" then
-			pcall(function()
-				element[methodName](element, value)
-			end)
-			break
+local function activarAntiAFK(mostrarNotif)
+	ExtrasState.AntiAFKActive = true
+	saveConfig()
+	local ok, err = pcall(function()
+		loadstring(game:HttpGet(AFK_SCRIPT_URL))()
+	end)
+	if mostrarNotif then
+		if ok then
+			WindUI:Notify({ Title = "Extras", Content = "Anti-AFK ejecutado", Duration = 3 })
+		else
+			WindUI:Notify({ Title = "Extras", Content = "Error al cargar Anti-AFK: " .. tostring(err), Duration = 4 })
 		end
 	end
 end
@@ -1116,23 +1094,23 @@ local function startShopLoop()
 end
 
 local initialBossTable = {}
-for name, active in pairs(FarmBossState.SelectedMap) do
-	if active then
+for _, name in ipairs(BOSS_NAMES_LIST) do
+	if FarmBossState.SelectedMap[name] then
 		table.insert(initialBossTable, name)
 	end
 end
 rebuildOrder()
 
 local initialKeysTable = {}
-for name, active in pairs(FarmKeysState.SelectedMap) do
-	if active then
+for _, name in ipairs(FARM_KEYS_OPTIONS) do
+	if FarmKeysState.SelectedMap[name] then
 		table.insert(initialKeysTable, name)
 	end
 end
 
 local initialShopTable = {}
-for label, active in pairs(ShopState.SelectedMap) do
-	if active then
+for _, label in ipairs(SHOP_LABELS_LIST) do
+	if ShopState.SelectedMap[label] then
 		table.insert(initialShopTable, label)
 	end
 end
@@ -1316,9 +1294,7 @@ afkSection:Button({
 	Title = "Ejecutar Anti-AFK",
 	Desc = "Carga el script Anti-AFK externo",
 	Callback = function()
-		ExtrasState.AntiAFKActive = true
-		saveConfig()
-		runExternalAntiAFK(true)
+		activarAntiAFK(true)
 	end,
 })
 
@@ -1339,39 +1315,42 @@ local autoExecToggle = afkSection:Toggle({
 	end,
 })
 
+-- Reactivar selecciones de listas, funciones y Anti-AFK al entrar/rejoin
 task.defer(function()
-	if #initialBossTable > 0 then
-		applyElementValue(bossDropdown, initialBossTable)
+	if #initialBossTable > 0 and bossDropdown and type(bossDropdown.Select) == "function" then
+		pcall(function() bossDropdown:Select(initialBossTable) end)
 	end
-	applyElementValue(orderDropdown, FarmBossState.SortDirection)
-	if #initialKeysTable > 0 then
-		applyElementValue(keysDropdown, initialKeysTable)
+	if orderDropdown and type(orderDropdown.Select) == "function" then
+		pcall(function() orderDropdown:Select(FarmBossState.SortDirection) end)
 	end
-	if #initialShopTable > 0 then
-		applyElementValue(shopDropdown, initialShopTable)
+	if #initialKeysTable > 0 and keysDropdown and type(keysDropdown.Select) == "function" then
+		pcall(function() keysDropdown:Select(initialKeysTable) end)
+	end
+	if #initialShopTable > 0 and shopDropdown and type(shopDropdown.Select) == "function" then
+		pcall(function() shopDropdown:Select(initialShopTable) end)
 	end
 
 	rebuildOrder()
 
 	if wantBossAuto then
-		applyElementValue(bossToggle, true)
+		pcall(function() bossToggle:Set(true) end)
 		startFarmBossCycle()
 	end
 	if wantKeysAuto then
-		applyElementValue(keysToggle, true)
+		pcall(function() keysToggle:Set(true) end)
 		startFarmKeysLoop()
 	end
 	if wantShopAuto then
-		applyElementValue(shopToggle, true)
+		pcall(function() shopToggle:Set(true) end)
 		startShopLoop()
 	end
 	if ExtrasState.AutoExecute then
-		applyElementValue(autoExecToggle, true)
+		pcall(function() autoExecToggle:Set(true) end)
 		enqueueSelfOnTeleport(false)
 	end
 	if ExtrasState.AntiAFKActive then
 		task.wait(1)
-		runExternalAntiAFK(false)
+		activarAntiAFK(false)
 	end
 end)
 
