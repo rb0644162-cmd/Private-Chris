@@ -1,0 +1,1078 @@
+local WindUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"))()
+
+WindUI:AddTheme({
+	Name = "RedTranslucent",
+	Accent = Color3.fromHex("B30000"),
+	Background = Color3.fromHex("1F0505"),
+	Outline = Color3.fromHex("990000"),
+	Text = Color3.fromHex("FFFFFF"),
+	Placeholder = Color3.fromHex("CCCCCC"),
+	Button = Color3.fromHex("4D0808"),
+	Icon = Color3.fromHex("FF3333"),
+})
+WindUI.TransparencyValue = 0.45
+WindUI:SetTheme("RedTranslucent")
+
+local Window = WindUI:CreateWindow({
+	Title = "Script Navidad KRL",
+	Folder = "PrivateChris_Mobile",
+	Size = UDim2.fromOffset(500, 460),
+	Theme = "RedTranslucent",
+	Transparent = true,
+	HidePanelBackground = false,
+	NewElements = false,
+})
+
+Window:EditOpenButton({
+	Title = "Priv KRL",
+	CornerRadius = UDim.new(0, 12),
+	StrokeThickness = 2,
+	Color = ColorSequence.new(
+		Color3.fromHex("990000"),
+		Color3.fromHex("1A1A1A")
+	),
+	OnlyMobile = false,
+	Enabled = true,
+	Draggable = true,
+})
+
+local players = game:GetService("Players")
+local replicatedStorage = game:GetService("ReplicatedStorage")
+local workspaceService = game:GetService("Workspace")
+local collectionService = game:GetService("CollectionService")
+local virtualInputManager = game:GetService("VirtualInputManager")
+local runService = game:GetService("RunService")
+local localPlayer = players.LocalPlayer
+
+local XMAS_BOSS_DATA = {
+	{ Id = "CookieCrusher", DisplayName = "Cookie Crusher", ChestName = "Cookie Crate", Height = 100, ChestFront = Vector3.new(-1, 0, 0) },
+	{ Id = "FrostfangYeti", DisplayName = "Frostfang Yeti", ChestName = "Frostfang Chest", Height = 110, ChestFront = Vector3.new(0, 0, 1) },
+	{ Id = "PeppermintCommander", DisplayName = "Peppermint Commander", ChestName = "Peppermint Chest", Height = 120, ChestFront = Vector3.new(0, 0, 1) },
+	{ Id = "KrampusWarlord", DisplayName = "Krampus Warlord", ChestName = "Krampus Strongbox", Height = 130, ChestFront = Vector3.new(1, 0, 0) },
+	{ Id = "NorthStarTitan", DisplayName = "North Star Titan", ChestName = "North Star Vault", Height = 140, ChestFront = Vector3.new(-1, 0, 0) },
+}
+
+local BOSS_NAMES_LIST = {}
+local BOSS_BY_DISPLAY = {}
+for _, info in ipairs(XMAS_BOSS_DATA) do
+	table.insert(BOSS_NAMES_LIST, info.DisplayName)
+	BOSS_BY_DISPLAY[info.DisplayName] = info
+end
+
+local FARM_KEYS_OPTIONS = {
+	"Gilded Gingerbread Wanderer",
+}
+
+local XMAS_SHOP_ITEMS = {
+	{ Key = "GingerbreadBarbell", Label = "Gingerbread Barbell (1,000)", Item = "GingerbreadBarbell", Cost = 1000 },
+	{ Key = "GildedGingerbreadBench", Label = "Gilded Gingerbread Bench (2,000)", Item = "GildedGingerbreadBench", Cost = 2000 },
+	{ Key = "CinnamonStrengthShake", Label = "Cinnamon Strength Shake (1,200)", Item = "Cinnamon Strength Shake", Cost = 1200 },
+	{ Key = "FestiveTrait", Label = "Festive Trait (8,000)", Item = "FestiveTrait", Cost = 8000 },
+	{ Key = "PeppermintPup", Label = "Peppermint Pup (4,000)", Item = "Peppermint Pup", Cost = 4000 },
+	{ Key = "SugarplumPhoenix", Label = "Sugarplum Phoenix (8,000)", Item = "Sugarplum Phoenix", Cost = 8000 },
+	{ Key = "CookieCrumbleAura", Label = "Cookie Crumble Aura (2,000)", Item = "Cookie Crumble", Cost = 2000 },
+	{ Key = "SugarStarAscensionAura", Label = "Sugar Star Ascension Aura (3,500)", Item = "Sugar Star Ascension", Cost = 3500 },
+}
+
+local SHOP_LABELS_LIST = {}
+local SHOP_BY_LABEL = {}
+for _, itemInfo in ipairs(XMAS_SHOP_ITEMS) do
+	table.insert(SHOP_LABELS_LIST, itemInfo.Label)
+	SHOP_BY_LABEL[itemInfo.Label] = itemInfo
+end
+
+local FarmBossState = {
+	Running = false,
+	SelectedMap = {},
+	Order = {},
+	Status = "Idle",
+	HeightOffset = 6,
+	ActiveHoverCFrame = nil,
+}
+
+local FarmKeysState = {
+	Running = false,
+	SelectedMap = {},
+	Status = "Idle",
+	HoverOffset = 6,
+	HoldSeconds = 10,
+	LastSpawnSignalTime = 0,
+}
+
+local ShopState = {
+	Running = false,
+	SelectedMap = {},
+	Status = "Idle",
+}
+
+local function setRootCFrameClean(cf)
+	local char = localPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root or not cf then
+		return
+	end
+	if cf.Position.Magnitude < 1 then
+		return
+	end
+	root.CFrame = cf
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.PlatformStand = false
+	end
+end
+
+runService.Heartbeat:Connect(function()
+	local activeCF = FarmBossState.Running and FarmBossState.ActiveHoverCFrame
+	if not activeCF then
+		return
+	end
+	setRootCFrameClean(activeCF)
+end)
+
+local function findTaggedByBossId(tagName, bossId)
+	for _, obj in ipairs(collectionService:GetTagged(tagName)) do
+		if obj:GetAttribute("BossId") == bossId and obj:IsDescendantOf(workspaceService) then
+			return obj
+		end
+	end
+	return nil
+end
+
+local function getSpawnInfo(bossId)
+	local spawnPart = findTaggedByBossId("ChristmasBossSpawn", bossId)
+	if not spawnPart then
+		return nil, false, nil
+	end
+	local alive = spawnPart:GetAttribute("ChristmasBossAlive") == true
+	local respawnAt = spawnPart:GetAttribute("ChristmasBossRespawnAt")
+	local remaining = nil
+	if not alive and typeof(respawnAt) == "number" then
+		remaining = math.max(0, respawnAt - workspaceService:GetServerTimeNow())
+	end
+	return spawnPart, alive, remaining
+end
+
+local function getBossHp(model)
+	if not model or not model.Parent then
+		return 0, 1
+	end
+	local hitsLeft = model:GetAttribute("GingerbreadHitsLeft")
+	local maxHits = model:GetAttribute("MaxHits")
+	if typeof(hitsLeft) == "number" then
+		return hitsLeft, (typeof(maxHits) == "number" and maxHits > 0 and maxHits or 20)
+	end
+	local hp = model:GetAttribute("Health")
+	local maxHp = model:GetAttribute("MaxHealth")
+	if typeof(hp) == "number" then
+		return hp, (typeof(maxHp) == "number" and maxHp > 0 and maxHp or hp)
+	end
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if hum then
+		return hum.Health, hum.MaxHealth
+	end
+	return nil, nil
+end
+
+local function isBossModelAlive(model, bossId)
+	if not model or not model.Parent or not model:IsDescendantOf(workspaceService) then
+		return false
+	end
+	if model:GetAttribute("ChristmasBossAlive") == false or model:GetAttribute("ChristmasGingerbreadAlive") == false then
+		return false
+	end
+	local hitsLeft = model:GetAttribute("GingerbreadHitsLeft")
+	if typeof(hitsLeft) == "number" and hitsLeft <= 0 then
+		return false
+	end
+	if bossId then
+		local _, aliveFromSpawn = getSpawnInfo(bossId)
+		if aliveFromSpawn == false then
+			local hp = getBossHp(model)
+			if hp == nil or hp <= 0 then
+				return false
+			end
+		end
+	end
+	local hp = getBossHp(model)
+	if hp ~= nil and hp <= 0 then
+		return false
+	end
+	return true
+end
+
+local function findBossModel(bossId)
+	local model = findTaggedByBossId("ChristmasBoss", bossId)
+	if model and model:IsA("Model") then
+		return model
+	end
+	for _, obj in ipairs(workspaceService:GetDescendants()) do
+		if obj:IsA("Model") and obj ~= localPlayer.Character and obj:GetAttribute("BossId") == bossId then
+			return obj
+		end
+	end
+	return nil
+end
+
+local function getTargetPart(model)
+	if not model then
+		return nil
+	end
+	return model:FindFirstChild("BossDamageHitbox", true)
+		or model:FindFirstChild("Head", true)
+		or model:FindFirstChild("HumanoidRootPart")
+		or model.PrimaryPart
+		or model:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function getHoverAboveHeadCFrame(model, offsetY)
+	if not model or not model.Parent then
+		return nil
+	end
+	local head = model:FindFirstChild("Head", true)
+	local targetPart = getTargetPart(model)
+	local topPos
+
+	if head and head:IsA("BasePart") then
+		topPos = head.Position + Vector3.new(0, (head.Size.Y * 0.5) + offsetY, 0)
+	elseif targetPart then
+		topPos = targetPart.Position + Vector3.new(0, (targetPart.Size.Y * 0.5) + offsetY, 0)
+	else
+		return nil
+	end
+
+	if topPos.Magnitude < 1 then
+		return nil
+	end
+
+	local lookPos = (head and head:IsA("BasePart") and head.Position)
+		or (targetPart and targetPart.Position)
+		or (topPos - Vector3.new(0, 1, 0))
+	return CFrame.lookAt(topPos, lookPos)
+end
+
+local function findEventRemote(remoteName)
+	local exact = replicatedStorage:FindFirstChild(remoteName, true)
+	if exact and (exact:IsA("RemoteEvent") or exact:IsA("RemoteFunction")) then
+		return exact
+	end
+	return nil
+end
+
+task.spawn(function()
+	local rEvents = replicatedStorage:WaitForChild("rEvents", 10)
+	local spawnedEv = (rEvents and rEvents:FindFirstChild("christmasGingerbreadSpawned")) or findEventRemote("christmasGingerbreadSpawned")
+	if spawnedEv and spawnedEv:IsA("RemoteEvent") then
+		spawnedEv.OnClientEvent:Connect(function()
+			FarmKeysState.LastSpawnSignalTime = tick()
+		end)
+	end
+end)
+
+local function performAttackSwing(model, customRemoteName)
+	local char = localPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not char or not hum or hum.Health <= 0 then
+		return
+	end
+
+	local targetPart = getTargetPart(model)
+	local backpack = localPlayer:FindFirstChild("Backpack")
+	local punch = char:FindFirstChild("Punch") or (backpack and backpack:FindFirstChild("Punch"))
+	if punch and punch.Parent == backpack then
+		hum:EquipTool(punch)
+	end
+	if punch and punch:FindFirstChild("attackTime") then
+		punch.attackTime.Value = 0
+	end
+
+	local leftHand = char:FindFirstChild("LeftHand")
+	local rightHand = char:FindFirstChild("RightHand")
+	if targetPart and leftHand and rightHand and type(firetouchinterest) == "function" then
+		pcall(function()
+			firetouchinterest(targetPart, rightHand, 0)
+			firetouchinterest(targetPart, rightHand, 1)
+			firetouchinterest(targetPart, leftHand, 0)
+			firetouchinterest(targetPart, leftHand, 1)
+		end)
+	end
+
+	local ev = localPlayer:FindFirstChild("muscleEvent") or localPlayer:FindFirstChild("MuscleEvent")
+	if ev then
+		pcall(function()
+			ev:FireServer("punch", "leftHand")
+			ev:FireServer("punch", "rightHand")
+		end)
+	end
+
+	if customRemoteName then
+		local hitRemote = findEventRemote(customRemoteName)
+		if hitRemote and hitRemote:IsA("RemoteEvent") then
+			pcall(function()
+				hitRemote:FireServer(model)
+			end)
+		end
+	end
+
+	if punch and punch.Parent == char then
+		pcall(function()
+			punch:Activate()
+		end)
+	end
+end
+
+local function hitBoss(model)
+	local hoverCF = getHoverAboveHeadCFrame(model, FarmBossState.HeightOffset)
+	if hoverCF then
+		FarmBossState.ActiveHoverCFrame = hoverCF
+		setRootCFrameClean(hoverCF)
+	end
+
+	performAttackSwing(model, nil)
+
+	hoverCF = getHoverAboveHeadCFrame(model, FarmBossState.HeightOffset)
+	if hoverCF then
+		FarmBossState.ActiveHoverCFrame = hoverCF
+		setRootCFrameClean(hoverCF)
+	end
+end
+
+local function findChestPromptAndAnchor(bossInfo)
+	local spot = findTaggedByBossId("ChristmasBossChestSpot", bossInfo.Id)
+	local art = findTaggedByBossId("ChristmasBossChestArt", bossInfo.Id)
+	local prompt = nil
+
+	if spot then
+		prompt = spot:FindFirstChild("christmasBossChestPrompt", true) or spot:FindFirstChildWhichIsA("ProximityPrompt", true)
+	end
+	if not prompt and art then
+		prompt = art:FindFirstChild("christmasBossChestPrompt", true) or art:FindFirstChildWhichIsA("ProximityPrompt", true)
+	end
+
+	local anchorPos = nil
+	if spot and spot:IsA("BasePart") then
+		anchorPos = spot.Position
+	elseif art and art:IsA("Model") then
+		anchorPos = art:GetBoundingBox().Position
+	elseif prompt and prompt.Parent and prompt.Parent:IsA("BasePart") then
+		anchorPos = prompt.Parent.Position
+	end
+
+	return prompt, anchorPos, spot, art
+end
+
+local function getOutsideChestCFrame(bossInfo, anchorPos, art)
+	local frontDir = (bossInfo.ChestFront and bossInfo.ChestFront.Magnitude > 0)
+		and bossInfo.ChestFront.Unit
+		or Vector3.new(0, 0, 1)
+
+	local forwardDist = 5.5
+	local heightLift = 1.5
+	local centerPos = anchorPos
+
+	if art and art:IsA("Model") then
+		local boxCF, boxSize = art:GetBoundingBox()
+		centerPos = boxCF.Position
+		local extentForward = math.abs(frontDir.X) * boxSize.X
+			+ math.abs(frontDir.Y) * boxSize.Y
+			+ math.abs(frontDir.Z) * boxSize.Z
+		forwardDist = (extentForward * 0.5) + 4.5
+		heightLift = math.max(1.5, boxSize.Y * 0.25)
+	end
+
+	local standPos = centerPos + (frontDir * forwardDist) + Vector3.new(0, heightLift, 0)
+	return CFrame.lookAt(standPos, centerPos + Vector3.new(0, heightLift * 0.5, 0))
+end
+
+local function simulateKeyE(prompt)
+	if prompt and prompt.Parent then
+		pcall(function()
+			if type(prompt.InputHoldBegin) == "function" then
+				prompt:InputHoldBegin()
+			end
+		end)
+		pcall(function()
+			if type(fireproximityprompt) == "function" then
+				fireproximityprompt(prompt)
+			end
+		end)
+	end
+
+	pcall(function()
+		virtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+		task.wait(0.12)
+		virtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+	end)
+
+	if prompt and prompt.Parent then
+		pcall(function()
+			if type(prompt.InputHoldEnd) == "function" then
+				prompt:InputHoldEnd()
+			end
+		end)
+	end
+end
+
+local function tpAndClaimBossChest(bossInfo)
+	FarmBossState.ActiveHoverCFrame = nil
+	local eligibleAttr = "ChristmasChestEligible_" .. bossInfo.Id
+	local waitDeadline = tick() + 5
+
+	while FarmBossState.Running and tick() < waitDeadline do
+		local prompt, anchorPos = findChestPromptAndAnchor(bossInfo)
+		local isEligible = localPlayer:GetAttribute(eligibleAttr) == true
+		if anchorPos and (isEligible or (prompt and prompt.Enabled)) then
+			break
+		end
+		task.wait(0.15)
+	end
+
+	local prompt, anchorPos, _, art = findChestPromptAndAnchor(bossInfo)
+	if not anchorPos then
+		FarmBossState.Status = bossInfo.ChestName .. " no encontrado, continuando..."
+		task.wait(0.25)
+		return
+	end
+
+	for attempt = 1, 20 do
+		if not FarmBossState.Running then
+			break
+		end
+
+		prompt, anchorPos, _, art = findChestPromptAndAnchor(bossInfo)
+		if anchorPos then
+			setRootCFrameClean(getOutsideChestCFrame(bossInfo, anchorPos, art))
+		end
+
+		FarmBossState.Status = string.format("Frente a %s -> Opriendo [E] (%d/20)", bossInfo.ChestName, attempt)
+		simulateKeyE(prompt)
+		task.wait(0.22)
+
+		local stillEligible = localPlayer:GetAttribute(eligibleAttr) == true
+		if not stillEligible and (not prompt or not prompt.Enabled) then
+			break
+		end
+	end
+
+	task.wait(0.25)
+end
+
+local function rebuildOrder()
+	local list = {}
+	for _, displayName in ipairs(BOSS_NAMES_LIST) do
+		if FarmBossState.SelectedMap[displayName] then
+			table.insert(list, BOSS_BY_DISPLAY[displayName])
+		end
+	end
+	FarmBossState.Order = list
+end
+
+local function waitForBossOrNext(bossInfo)
+	local model = findBossModel(bossInfo.Id)
+	if model and isBossModelAlive(model, bossInfo.Id) then
+		return model
+	end
+
+	local _, alive, remaining = getSpawnInfo(bossInfo.Id)
+	if alive then
+		local deadline = tick() + 2
+		while FarmBossState.Running and tick() < deadline do
+			model = findBossModel(bossInfo.Id)
+			if model and isBossModelAlive(model, bossInfo.Id) then
+				return model
+			end
+			task.wait(0.15)
+		end
+		return nil
+	end
+
+	if #FarmBossState.Order == 1 and typeof(remaining) == "number" then
+		while FarmBossState.Running do
+			local _, isAliveNow, remNow = getSpawnInfo(bossInfo.Id)
+			if isAliveNow then
+				local m = findBossModel(bossInfo.Id)
+				if m and isBossModelAlive(m, bossInfo.Id) then
+					return m
+				end
+			end
+			local sec = math.ceil(remNow or 0)
+			FarmBossState.Status = string.format("Esperando respawn de %s (%ds)...", bossInfo.DisplayName, sec)
+			task.wait(0.3)
+		end
+	end
+
+	return nil
+end
+
+local function startFarmBossCycle()
+	if FarmBossState.Running then
+		return
+	end
+	FarmBossState.Running = true
+
+	task.spawn(function()
+		while FarmBossState.Running do
+			if #FarmBossState.Order == 0 then
+				FarmBossState.ActiveHoverCFrame = nil
+				FarmBossState.Status = "Selecciona 1 o más bosses en Farm Boss"
+				task.wait(0.4)
+			else
+				for idx, bossInfo in ipairs(FarmBossState.Order) do
+					if not FarmBossState.Running then
+						break
+					end
+
+					FarmBossState.ActiveHoverCFrame = nil
+					FarmBossState.Status = string.format("[%d/%d] Buscando %s...", idx, #FarmBossState.Order, bossInfo.DisplayName)
+					local model = waitForBossOrNext(bossInfo)
+
+					if model and isBossModelAlive(model, bossInfo.Id) then
+						while FarmBossState.Running and isBossModelAlive(model, bossInfo.Id) do
+							local hp = getBossHp(model)
+							FarmBossState.Status = string.format(
+								"[%d/%d] Matando %s%s",
+								idx,
+								#FarmBossState.Order,
+								bossInfo.DisplayName,
+								hp and (" (" .. tostring(math.floor(hp)) .. " HP)") or ""
+							)
+							hitBoss(model)
+							task.wait(0.015)
+						end
+
+						FarmBossState.ActiveHoverCFrame = nil
+						if FarmBossState.Running then
+							tpAndClaimBossChest(bossInfo)
+						end
+					else
+						FarmBossState.Status = string.format("[%d/%d] %s no disponible, siguiente...", idx, #FarmBossState.Order, bossInfo.DisplayName)
+						task.wait(0.2)
+					end
+				end
+			end
+			task.wait(0.15)
+		end
+		FarmBossState.ActiveHoverCFrame = nil
+		FarmBossState.Status = "Idle"
+	end)
+end
+
+local function isInsideSpotsFolder(obj)
+	local curr = obj and obj.Parent
+	while curr and curr ~= workspaceService do
+		if curr.Name == "GingerbreadSpots" then
+			return true
+		end
+		curr = curr.Parent
+	end
+	return false
+end
+
+local function isValidSpawnedWanderer(obj)
+	if not (obj and obj:IsA("Model") and obj ~= localPlayer.Character and obj:IsDescendantOf(workspaceService)) then
+		return false
+	end
+	if isInsideSpotsFolder(obj) then
+		return false
+	end
+
+	local hasTag = collectionService:HasTag(obj, "ChristmasGingerbread")
+	local exactName = (obj.Name == "GildedGingerbreadWanderer" or obj.Name == "Gilded Gingerbread Wanderer")
+	if not (hasTag or exactName) then
+		return false
+	end
+
+	local part = getTargetPart(obj)
+	if not part or not part:IsA("BasePart") or part.Position.Magnitude < 2 then
+		return false
+	end
+
+	if obj:GetAttribute("ChristmasGingerbreadAlive") == false then
+		return false
+	end
+	local hitsLeft = obj:GetAttribute("GingerbreadHitsLeft")
+	if typeof(hitsLeft) == "number" and hitsLeft <= 0 then
+		return false
+	end
+	local hp = getBossHp(obj)
+	if hp ~= nil and hp <= 0 then
+		return false
+	end
+
+	return true
+end
+
+local function findActiveGildedWanderer()
+	for _, tagged in ipairs(collectionService:GetTagged("ChristmasGingerbread")) do
+		if isValidSpawnedWanderer(tagged) then
+			return tagged
+		end
+	end
+	for _, obj in ipairs(workspaceService:GetDescendants()) do
+		if obj:IsA("Model") and isValidSpawnedWanderer(obj) then
+			return obj
+		end
+	end
+	return nil
+end
+
+local function resolvePartFromObj(obj)
+	if not obj then
+		return nil
+	end
+	if obj:IsA("BasePart") then
+		return obj
+	end
+	if obj:IsA("Attachment") and obj.Parent and obj.Parent:IsA("BasePart") then
+		return obj.Parent
+	end
+	if obj:IsA("Model") then
+		return obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+	end
+	return obj:FindFirstChildWhichIsA("BasePart", true)
+end
+
+-- Busca solo la llave dropeada (ChristmasHouseKey / key prompt), nunca cofres de casa
+local function findDroppedKeyNear(nearPos)
+	local bestPrompt, bestPart, bestDist = nil, nil, math.huge
+
+	for _, obj in ipairs(collectionService:GetTagged("ChristmasHouseKey")) do
+		if obj and obj:IsDescendantOf(workspaceService) then
+			local prompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true)
+			local part = resolvePartFromObj((prompt and prompt.Parent) or obj)
+			if part and part.Position.Magnitude >= 2 then
+				local dist = nearPos and (nearPos - part.Position).Magnitude or 0
+				if (not nearPos or dist <= 180) and dist < bestDist then
+					bestPrompt, bestPart, bestDist = prompt, part, dist
+				end
+			end
+		end
+	end
+
+	if not bestPart then
+		for _, d in ipairs(workspaceService:GetDescendants()) do
+			if d:IsA("ProximityPrompt") and d.Enabled then
+				local pName = string.lower(d.Name)
+				local act = string.lower(d.ActionText or "")
+				local objTxt = string.lower(d.ObjectText or "")
+				local ancName = string.lower(d.Parent and d.Parent.Name or "")
+				local isKeyPrompt = string.find(pName, "key", 1, true)
+					or string.find(act, "key", 1, true)
+					or string.find(objTxt, "key", 1, true)
+					or string.find(ancName, "key", 1, true)
+				if isKeyPrompt then
+					local part = resolvePartFromObj(d.Parent)
+					if part and part.Position.Magnitude >= 2 then
+						local dist = nearPos and (nearPos - part.Position).Magnitude or 0
+						if (not nearPos or dist <= 180) and dist < bestDist then
+							bestPrompt, bestPart, bestDist = d, part, dist
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return bestPrompt, bestPart
+end
+
+local function stayAtDeathAndClaimKey10s(lastDeathPos)
+	local prompt, keyPart = findDroppedKeyNear(lastDeathPos)
+	local claimAnchor = (keyPart and keyPart.Position) or lastDeathPos
+	if not claimAnchor or claimAnchor.Magnitude < 2 then
+		FarmKeysState.Status = "Boss eliminado, esperando próximo spawn..."
+		return
+	end
+
+	setRootCFrameClean(CFrame.lookAt(claimAnchor + Vector3.new(0, 2, 2.5), claimAnchor))
+
+	FarmKeysState.Status = " "
+	if prompt and prompt.Parent then
+		pcall(function()
+			if type(prompt.InputHoldBegin) == "function" then
+				prompt:InputHoldBegin()
+			end
+			if type(fireproximityprompt) == "function" then
+				fireproximityprompt(prompt)
+			end
+		end)
+	end
+	pcall(function()
+		virtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+		task.wait(0.08)
+		virtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+	end)
+
+	local holdDuration = FarmKeysState.HoldSeconds or 10
+	local holdStart = tick()
+	pcall(function()
+		virtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+	end)
+	if prompt and prompt.Parent then
+		pcall(function()
+			if type(prompt.InputHoldBegin) == "function" then
+				prompt:InputHoldBegin()
+			end
+		end)
+	end
+
+	while FarmKeysState.Running and (tick() - holdStart) < holdDuration do
+		local curPrompt, curKeyPart = findDroppedKeyNear(lastDeathPos)
+		if curPrompt then
+			prompt = curPrompt
+		end
+		local anchor = (curKeyPart and curKeyPart.Position) or claimAnchor
+		setRootCFrameClean(CFrame.lookAt(anchor + Vector3.new(0, 2, 2.5), anchor))
+
+		local elapsed = tick() - holdStart
+		FarmKeysState.Status = string.format("Manteniendo [E] llave... %.1fs / %.0fs", elapsed, holdDuration)
+		if prompt and prompt.Parent and type(fireproximityprompt) == "function" then
+			pcall(function()
+				fireproximityprompt(prompt)
+			end)
+		end
+		task.wait(0.1)
+	end
+
+	pcall(function()
+		virtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+	end)
+	if prompt and prompt.Parent then
+		pcall(function()
+			if type(prompt.InputHoldEnd) == "function" then
+				prompt:InputHoldEnd()
+			end
+		end)
+	end
+
+	FarmKeysState.Status = "Key reclamada, esperando próximo spawn..."
+	task.wait(0.35)
+end
+
+local function startFarmKeysLoop()
+	if FarmKeysState.Running then
+		return
+	end
+	FarmKeysState.Running = true
+
+	task.spawn(function()
+		while FarmKeysState.Running do
+			if not FarmKeysState.SelectedMap["Gilded Gingerbread Wanderer"] then
+				FarmKeysState.Status = "Seleccion"
+				task.wait(0.4)
+			else
+				local boss = findActiveGildedWanderer()
+
+				if boss and isValidSpawnedWanderer(boss) then
+					local lastPos = nil
+					while FarmKeysState.Running and isValidSpawnedWanderer(boss) do
+						local head = boss:FindFirstChild("Head", true)
+						local rootPart = getTargetPart(boss)
+						if head and head:IsA("BasePart") then
+							lastPos = head.Position
+						elseif rootPart then
+							lastPos = rootPart.Position
+						end
+
+						local hoverCF = getHoverAboveHeadCFrame(boss, FarmKeysState.HoverOffset)
+						if hoverCF then
+							setRootCFrameClean(hoverCF)
+						end
+
+						performAttackSwing(boss, "christmasGingerbreadHit")
+
+						hoverCF = getHoverAboveHeadCFrame(boss, FarmKeysState.HoverOffset)
+						if hoverCF then
+							setRootCFrameClean(hoverCF)
+						end
+
+						local hp, maxHp = getBossHp(boss)
+						FarmKeysState.Status = string.format(
+							"Persiguiendo y golpeando Wanderer%s",
+							hp and (" (" .. tostring(math.floor(hp)) .. (maxHp and ("/" .. tostring(math.floor(maxHp))) or "") .. ")") or ""
+						)
+						task.wait(0.015)
+					end
+
+					if FarmKeysState.Running and lastPos and lastPos.Magnitude >= 2 then
+						stayAtDeathAndClaimKey10s(lastPos)
+					end
+				else
+					FarmKeysState.Status = "Esperando spawn real de Gilded Gingerbread Wanderer..."
+					task.wait(0.35)
+				end
+			end
+		end
+		FarmKeysState.Status = "Idle"
+	end)
+end
+
+local function getChristmasShopRemoteFunction()
+	local pkg = replicatedStorage:FindFirstChild("packages")
+	local net = pkg and pkg:FindFirstChild("Net")
+	if net then
+		local rf = net:FindFirstChild("RF/ChristmasShop")
+		if rf and rf:IsA("RemoteFunction") then
+			return rf
+		end
+	end
+	local fallback = replicatedStorage:FindFirstChild("RF/ChristmasShop", true)
+	if fallback and fallback:IsA("RemoteFunction") then
+		return fallback
+	end
+	return nil
+end
+
+local function getCandyCanesBalance()
+	local attrVal = localPlayer:GetAttribute("CandyCanes")
+	if typeof(attrVal) == "number" then
+		return attrVal
+	end
+	local ls = localPlayer:FindFirstChild("leaderstats")
+	if ls then
+		for _, child in ipairs(ls:GetChildren()) do
+			if child:IsA("ValueBase") and typeof(child.Value) == "number" then
+				local low = string.lower(child.Name)
+				if string.find(low, "candy", 1, true) or string.find(low, "cane", 1, true) then
+					return child.Value
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function tryBuyShopItem(rf, itemInfo)
+	if not rf then
+		return false
+	end
+	local payloads = {
+		{ itemInfo.Key },
+		{ itemInfo.Item },
+		{ "Buy", itemInfo.Key },
+		{ "Purchase", itemInfo.Key },
+		{ { Offer = itemInfo.Key, Item = itemInfo.Item } },
+	}
+	for _, args in ipairs(payloads) do
+		local ok, res = pcall(function()
+			return rf:InvokeServer(table.unpack(args))
+		end)
+		if ok then
+			if res == true then
+				return true
+			end
+			if type(res) == "table" and (res.Success == true or res.Bought == true or res.ok == true) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function startShopLoop()
+	if ShopState.Running then
+		return
+	end
+	ShopState.Running = true
+
+	task.spawn(function()
+		while ShopState.Running do
+			local selectedItems = {}
+			for _, label in ipairs(SHOP_LABELS_LIST) do
+				if ShopState.SelectedMap[label] and SHOP_BY_LABEL[label] then
+					table.insert(selectedItems, SHOP_BY_LABEL[label])
+				end
+			end
+
+			if #selectedItems == 0 then
+				ShopState.Status = " "
+				task.wait(0.4)
+			else
+				local rf = getChristmasShopRemoteFunction()
+				if not rf then
+					ShopState.Status = " "
+					task.wait(0.6)
+				else
+					local canes = getCandyCanesBalance()
+					for _, itemInfo in ipairs(selectedItems) do
+						if not ShopState.Running then
+							break
+						end
+						if canes == nil or canes >= itemInfo.Cost then
+							ShopState.Status = "Comprando " .. itemInfo.Key .. "..."
+							tryBuyShopItem(rf, itemInfo)
+							task.wait(0.35)
+							canes = getCandyCanesBalance()
+						else
+							ShopState.Status = string.format(
+								"Esperando CandyCanes (%d/%d) para %s",
+								math.floor(canes),
+								itemInfo.Cost,
+								itemInfo.Key
+							)
+						end
+					end
+				end
+			end
+			task.wait(0.5)
+		end
+		ShopState.Status = "Idle"
+	end)
+end
+
+local christmasTab = Window:Tab({ Title = "Navidad", Icon = "snowflake" })
+
+local farmBossSection = christmasTab:Section({ Title = "Farm Boss", Icon = "crown" })
+local bossStatusPara = farmBossSection:Paragraph({ Title = "Estado Bosses", Desc = "Idle" })
+local bossOrderPara = farmBossSection:Paragraph({ Title = "Orden de Bosses", Desc = "Ninguno seleccionado" })
+
+farmBossSection:Dropdown({
+	Title = "Farm Boss",
+	Values = BOSS_NAMES_LIST,
+	Multi = true,
+	AllowNone = true,
+	Default = {},
+	Callback = function(selected)
+		table.clear(FarmBossState.SelectedMap)
+		if type(selected) == "table" then
+			for k, v in pairs(selected) do
+				if type(k) == "string" and v == true then
+					FarmBossState.SelectedMap[k] = true
+				elseif type(v) == "string" then
+					FarmBossState.SelectedMap[v] = true
+				end
+			end
+		elseif type(selected) == "string" and selected ~= "" then
+			FarmBossState.SelectedMap[selected] = true
+		end
+		rebuildOrder()
+	end,
+})
+
+farmBossSection:Toggle({
+	Title = "Auto Farm Boss",
+	Default = false,
+	Callback = function(enabled)
+		if enabled then
+			if #FarmBossState.Order == 0 then
+				WindUI:Notify({ Title = "Navidad", Content = "Selecciona al menos 1 boss", Duration = 3 })
+			end
+			startFarmBossCycle()
+		else
+			FarmBossState.Running = false
+			FarmBossState.ActiveHoverCFrame = nil
+			FarmBossState.Status = "Idle"
+		end
+	end,
+})
+
+local farmKeysSection = christmasTab:Section({ Title = "Farm Keys", Icon = "key" })
+local keysStatusPara = farmKeysSection:Paragraph({ Title = "Estado Keys", Desc = "Idle" })
+
+farmKeysSection:Dropdown({
+	Title = "Farm Keys",
+	Values = FARM_KEYS_OPTIONS,
+	Multi = true,
+	AllowNone = true,
+	Default = {},
+	Callback = function(selected)
+		table.clear(FarmKeysState.SelectedMap)
+		if type(selected) == "table" then
+			for k, v in pairs(selected) do
+				if type(k) == "string" and v == true then
+					FarmKeysState.SelectedMap[k] = true
+				elseif type(v) == "string" then
+					FarmKeysState.SelectedMap[v] = true
+				end
+			end
+		elseif type(selected) == "string" and selected ~= "" then
+			FarmKeysState.SelectedMap[selected] = true
+		end
+	end,
+})
+
+farmKeysSection:Toggle({
+	Title = "Auto Farm Keys",
+	Default = false,
+	Callback = function(enabled)
+		if enabled then
+			if not FarmKeysState.SelectedMap["Gilded Gingerbread Wanderer"] then
+				WindUI:Notify({ Title = "Navidad", Content = "Seleccion", Duration = 3 })
+			end
+			startFarmKeysLoop()
+		else
+			FarmKeysState.Running = false
+			FarmKeysState.Status = "Idle"
+		end
+	end,
+})
+
+local shopSection = christmasTab:Section({ Title = "Shop", Icon = "shopping-cart" })
+local shopStatusPara = shopSection:Paragraph({ Title = "Estado Shop", Desc = "Idle" })
+
+shopSection:Dropdown({
+	Title = "Shop",
+	Values = SHOP_LABELS_LIST,
+	Multi = true,
+	AllowNone = true,
+	Default = {},
+	Callback = function(selected)
+		table.clear(ShopState.SelectedMap)
+		if type(selected) == "table" then
+			for k, v in pairs(selected) do
+				if type(k) == "string" and v == true then
+					ShopState.SelectedMap[k] = true
+				elseif type(v) == "string" then
+					ShopState.SelectedMap[v] = true
+				end
+			end
+		elseif type(selected) == "string" and selected ~= "" then
+			ShopState.SelectedMap[selected] = true
+		end
+	end,
+})
+
+shopSection:Toggle({
+	Title = "Auto Buy Shop",
+	Desc = "Compra ítems seleccionados",
+	Default = false,
+	Callback = function(enabled)
+		if enabled then
+			local hasAny = false
+			for _, v in pairs(ShopState.SelectedMap) do
+				if v then
+					hasAny = true
+					break
+				end
+			end
+			if not hasAny then
+				WindUI:Notify({ Title = "Navidad", Content = "Selecciona al menos 1 ítem en Shop", Duration = 3 })
+			end
+			startShopLoop()
+		else
+			ShopState.Running = false
+			ShopState.Status = "Idle"
+		end
+	end,
+})
+
+task.spawn(function()
+	while true do
+		pcall(function()
+			bossStatusPara:SetDesc(FarmBossState.Status)
+			if #FarmBossState.Order > 0 then
+				local names = {}
+				for _, info in ipairs(FarmBossState.Order) do
+					table.insert(names, info.DisplayName)
+				end
+				bossOrderPara:SetDesc(table.concat(names, " "))
+			else
+				bossOrderPara:SetDesc("Ninguno seleccionado")
+			end
+			keysStatusPara:SetDesc(FarmKeysState.Status)
+			shopStatusPara:SetDesc(ShopState.Status)
+		end)
+		task.wait(0.3)
+	end
+end)
