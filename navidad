@@ -126,6 +126,7 @@ local ShopState = {
 
 local ExtrasState = {
 	AutoExecute = false,
+	AntiAFKActive = false,
 }
 
 local queueTeleportFn = queue_on_teleport
@@ -134,6 +135,28 @@ local queueTeleportFn = queue_on_teleport
 	or (krnl and krnl.queue_on_teleport)
 
 _G.NavidadKRL_QueuedThisSession = _G.NavidadKRL_QueuedThisSession or false
+_G.NavidadKRL_AFKLoaded = _G.NavidadKRL_AFKLoaded or false
+
+local function runExternalAntiAFK(notify)
+	if _G.NavidadKRL_AFKLoaded then
+		return true
+	end
+	local ok, err = pcall(function()
+		loadstring(game:HttpGet(AFK_SCRIPT_URL))()
+	end)
+	if ok then
+		_G.NavidadKRL_AFKLoaded = true
+		if notify then
+			WindUI:Notify({ Title = "Extras", Content = "Anti-AFK ejecutado", Duration = 3 })
+		end
+		return true
+	else
+		if notify then
+			WindUI:Notify({ Title = "Extras", Content = "Error al cargar Anti-AFK: " .. tostring(err), Duration = 4 })
+		end
+		return false
+	end
+end
 
 local function enqueueSelfOnTeleport(force)
 	if not ExtrasState.AutoExecute or type(queueTeleportFn) ~= "function" then
@@ -147,6 +170,7 @@ local function enqueueSelfOnTeleport(force)
 	local payload = string.format([[
 _G.NavidadKRL_Running = false
 _G.NavidadKRL_QueuedThisSession = false
+_G.NavidadKRL_AFKLoaded = false
 if not game:IsLoaded() then
 	game.Loaded:Wait()
 end
@@ -200,6 +224,7 @@ local function saveConfig()
 			ShopSelected = selectedShop,
 			ShopRunning = ShopState.Running,
 			AutoExecute = ExtrasState.AutoExecute,
+			AntiAFKActive = ExtrasState.AntiAFKActive,
 		}
 
 		writefile(CONFIG_FILE, httpService:JSONEncode(data))
@@ -248,6 +273,23 @@ if savedConfig then
 	end
 	if type(savedConfig.AutoExecute) == "boolean" then
 		ExtrasState.AutoExecute = savedConfig.AutoExecute
+	end
+	if type(savedConfig.AntiAFKActive) == "boolean" then
+		ExtrasState.AntiAFKActive = savedConfig.AntiAFKActive
+	end
+end
+
+local function applyElementValue(element, value)
+	if not element then
+		return
+	end
+	for _, methodName in ipairs({ "Set", "SetValue", "Select", "Refresh" }) do
+		if type(element[methodName]) == "function" then
+			pcall(function()
+				element[methodName](element, value)
+			end)
+			break
+		end
 	end
 end
 
@@ -1101,7 +1143,7 @@ local farmBossSection = christmasTab:Section({ Title = "Farm Boss", Icon = "crow
 local bossStatusPara = farmBossSection:Paragraph({ Title = "Estado Bosses", Desc = "Idle" })
 local bossOrderPara = farmBossSection:Paragraph({ Title = "Orden de Bosses", Desc = "Ninguno seleccionado" })
 
-farmBossSection:Dropdown({
+local bossDropdown = farmBossSection:Dropdown({
 	Title = "Farm Boss",
 	Values = BOSS_NAMES_LIST,
 	Multi = true,
@@ -1125,7 +1167,7 @@ farmBossSection:Dropdown({
 	end,
 })
 
-farmBossSection:Dropdown({
+local orderDropdown = farmBossSection:Dropdown({
 	Title = "Orden de Farm",
 	Values = BOSS_ORDER_OPTIONS,
 	Multi = false,
@@ -1174,7 +1216,7 @@ local bossToggle = farmBossSection:Toggle({
 local farmKeysSection = christmasTab:Section({ Title = "Farm Keys", Icon = "key" })
 local keysStatusPara = farmKeysSection:Paragraph({ Title = "Estado Keys", Desc = "Idle" })
 
-farmKeysSection:Dropdown({
+local keysDropdown = farmKeysSection:Dropdown({
 	Title = "Farm Keys",
 	Values = FARM_KEYS_OPTIONS,
 	Multi = true,
@@ -1218,7 +1260,7 @@ local keysToggle = farmKeysSection:Toggle({
 local shopSection = christmasTab:Section({ Title = "Shop", Icon = "shopping-cart" })
 local shopStatusPara = shopSection:Paragraph({ Title = "Estado Shop", Desc = "Idle" })
 
-shopSection:Dropdown({
+local shopDropdown = shopSection:Dropdown({
 	Title = "Shop",
 	Values = SHOP_LABELS_LIST,
 	Multi = true,
@@ -1274,14 +1316,9 @@ afkSection:Button({
 	Title = "Ejecutar Anti-AFK",
 	Desc = "Carga el script Anti-AFK externo",
 	Callback = function()
-		local ok, err = pcall(function()
-			loadstring(game:HttpGet(AFK_SCRIPT_URL))()
-		end)
-		if ok then
-			WindUI:Notify({ Title = "Extras", Content = "Anti-AFK ejecutado", Duration = 3 })
-		else
-			WindUI:Notify({ Title = "Extras", Content = "Error al cargar Anti-AFK: " .. tostring(err), Duration = 4 })
-		end
+		ExtrasState.AntiAFKActive = true
+		saveConfig()
+		runExternalAntiAFK(true)
 	end,
 })
 
@@ -1302,24 +1339,39 @@ local autoExecToggle = afkSection:Toggle({
 	end,
 })
 
--- Reactivar funciones que estaban activas antes del rejoin
 task.defer(function()
+	if #initialBossTable > 0 then
+		applyElementValue(bossDropdown, initialBossTable)
+	end
+	applyElementValue(orderDropdown, FarmBossState.SortDirection)
+	if #initialKeysTable > 0 then
+		applyElementValue(keysDropdown, initialKeysTable)
+	end
+	if #initialShopTable > 0 then
+		applyElementValue(shopDropdown, initialShopTable)
+	end
+
 	rebuildOrder()
+
 	if wantBossAuto then
-		pcall(function() bossToggle:Set(true) end)
+		applyElementValue(bossToggle, true)
 		startFarmBossCycle()
 	end
 	if wantKeysAuto then
-		pcall(function() keysToggle:Set(true) end)
+		applyElementValue(keysToggle, true)
 		startFarmKeysLoop()
 	end
 	if wantShopAuto then
-		pcall(function() shopToggle:Set(true) end)
+		applyElementValue(shopToggle, true)
 		startShopLoop()
 	end
 	if ExtrasState.AutoExecute then
-		pcall(function() autoExecToggle:Set(true) end)
+		applyElementValue(autoExecToggle, true)
 		enqueueSelfOnTeleport(false)
+	end
+	if ExtrasState.AntiAFKActive then
+		task.wait(1)
+		runExternalAntiAFK(false)
 	end
 end)
 
