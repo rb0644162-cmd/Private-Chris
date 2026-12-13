@@ -1094,23 +1094,23 @@ local function startShopLoop()
 end
 
 local initialBossTable = {}
-for _, name in ipairs(BOSS_NAMES_LIST) do
-	if FarmBossState.SelectedMap[name] then
+for name, active in pairs(FarmBossState.SelectedMap) do
+	if active then
 		table.insert(initialBossTable, name)
 	end
 end
 rebuildOrder()
 
 local initialKeysTable = {}
-for _, name in ipairs(FARM_KEYS_OPTIONS) do
-	if FarmKeysState.SelectedMap[name] then
+for name, active in pairs(FarmKeysState.SelectedMap) do
+	if active then
 		table.insert(initialKeysTable, name)
 	end
 end
 
 local initialShopTable = {}
-for _, label in ipairs(SHOP_LABELS_LIST) do
-	if ShopState.SelectedMap[label] then
+for label, active in pairs(ShopState.SelectedMap) do
+	if active then
 		table.insert(initialShopTable, label)
 	end
 end
@@ -1121,7 +1121,7 @@ local farmBossSection = christmasTab:Section({ Title = "Farm Boss", Icon = "crow
 local bossStatusPara = farmBossSection:Paragraph({ Title = "Estado Bosses", Desc = "Idle" })
 local bossOrderPara = farmBossSection:Paragraph({ Title = "Orden de Bosses", Desc = "Ninguno seleccionado" })
 
-local bossDropdown = farmBossSection:Dropdown({
+farmBossSection:Dropdown({
 	Title = "Farm Boss",
 	Values = BOSS_NAMES_LIST,
 	Multi = true,
@@ -1145,7 +1145,7 @@ local bossDropdown = farmBossSection:Dropdown({
 	end,
 })
 
-local orderDropdown = farmBossSection:Dropdown({
+farmBossSection:Dropdown({
 	Title = "Orden de Farm",
 	Values = BOSS_ORDER_OPTIONS,
 	Multi = false,
@@ -1194,7 +1194,7 @@ local bossToggle = farmBossSection:Toggle({
 local farmKeysSection = christmasTab:Section({ Title = "Farm Keys", Icon = "key" })
 local keysStatusPara = farmKeysSection:Paragraph({ Title = "Estado Keys", Desc = "Idle" })
 
-local keysDropdown = farmKeysSection:Dropdown({
+farmKeysSection:Dropdown({
 	Title = "Farm Keys",
 	Values = FARM_KEYS_OPTIONS,
 	Multi = true,
@@ -1238,7 +1238,7 @@ local keysToggle = farmKeysSection:Toggle({
 local shopSection = christmasTab:Section({ Title = "Shop", Icon = "shopping-cart" })
 local shopStatusPara = shopSection:Paragraph({ Title = "Estado Shop", Desc = "Idle" })
 
-local shopDropdown = shopSection:Dropdown({
+shopSection:Dropdown({
 	Title = "Shop",
 	Values = SHOP_LABELS_LIST,
 	Multi = true,
@@ -1315,23 +1315,9 @@ local autoExecToggle = afkSection:Toggle({
 	end,
 })
 
--- Reactivar selecciones de listas, funciones y Anti-AFK al entrar/rejoin
+-- Reactivar funciones y Anti-AFK tras el rejoin sin tocar métodos que rompen la UI
 task.defer(function()
-	if #initialBossTable > 0 and bossDropdown and type(bossDropdown.Select) == "function" then
-		pcall(function() bossDropdown:Select(initialBossTable) end)
-	end
-	if orderDropdown and type(orderDropdown.Select) == "function" then
-		pcall(function() orderDropdown:Select(FarmBossState.SortDirection) end)
-	end
-	if #initialKeysTable > 0 and keysDropdown and type(keysDropdown.Select) == "function" then
-		pcall(function() keysDropdown:Select(initialKeysTable) end)
-	end
-	if #initialShopTable > 0 and shopDropdown and type(shopDropdown.Select) == "function" then
-		pcall(function() shopDropdown:Select(initialShopTable) end)
-	end
-
 	rebuildOrder()
-
 	if wantBossAuto then
 		pcall(function() bossToggle:Set(true) end)
 		startFarmBossCycle()
