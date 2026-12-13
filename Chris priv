@@ -126,6 +126,7 @@ local ShopState = {
 
 local ExtrasState = {
 	AutoExecute = false,
+	AntiAFKActive = false,
 }
 
 local queueTeleportFn = queue_on_teleport
@@ -200,6 +201,7 @@ local function saveConfig()
 			ShopSelected = selectedShop,
 			ShopRunning = ShopState.Running,
 			AutoExecute = ExtrasState.AutoExecute,
+			AntiAFKActive = ExtrasState.AntiAFKActive,
 		}
 
 		writefile(CONFIG_FILE, httpService:JSONEncode(data))
@@ -248,6 +250,24 @@ if savedConfig then
 	end
 	if type(savedConfig.AutoExecute) == "boolean" then
 		ExtrasState.AutoExecute = savedConfig.AutoExecute
+	end
+	if type(savedConfig.AntiAFKActive) == "boolean" then
+		ExtrasState.AntiAFKActive = savedConfig.AntiAFKActive
+	end
+end
+
+local function activarAntiAFK(mostrarNotif)
+	ExtrasState.AntiAFKActive = true
+	saveConfig()
+	local ok, err = pcall(function()
+		loadstring(game:HttpGet(AFK_SCRIPT_URL))()
+	end)
+	if mostrarNotif then
+		if ok then
+			WindUI:Notify({ Title = "Extras", Content = "Anti-AFK ejecutado", Duration = 3 })
+		else
+			WindUI:Notify({ Title = "Extras", Content = "Error al cargar Anti-AFK: " .. tostring(err), Duration = 4 })
+		end
 	end
 end
 
@@ -1274,14 +1294,7 @@ afkSection:Button({
 	Title = "Ejecutar Anti-AFK",
 	Desc = "Carga el script Anti-AFK externo",
 	Callback = function()
-		local ok, err = pcall(function()
-			loadstring(game:HttpGet(AFK_SCRIPT_URL))()
-		end)
-		if ok then
-			WindUI:Notify({ Title = "Extras", Content = "Anti-AFK ejecutado", Duration = 3 })
-		else
-			WindUI:Notify({ Title = "Extras", Content = "Error al cargar Anti-AFK: " .. tostring(err), Duration = 4 })
-		end
+		activarAntiAFK(true)
 	end,
 })
 
@@ -1302,7 +1315,7 @@ local autoExecToggle = afkSection:Toggle({
 	end,
 })
 
--- Reactivar funciones que estaban activas antes del rejoin
+-- Reactivar funciones y Anti-AFK tras el rejoin sin tocar métodos que rompen la UI
 task.defer(function()
 	rebuildOrder()
 	if wantBossAuto then
@@ -1320,6 +1333,10 @@ task.defer(function()
 	if ExtrasState.AutoExecute then
 		pcall(function() autoExecToggle:Set(true) end)
 		enqueueSelfOnTeleport(false)
+	end
+	if ExtrasState.AntiAFKActive then
+		task.wait(1)
+		activarAntiAFK(false)
 	end
 end)
 
