@@ -1315,7 +1315,7 @@ local autoExecToggle = afkSection:Toggle({
 	end,
 })
 
--- Reactivar funciones y Anti-AFK tras el rejoin sin tocar métodos que rompen la UI
+-- Reactivar funciones, listas y Anti-AFK tras el rejoin sin romper la UI visible
 task.defer(function()
 	rebuildOrder()
 	if wantBossAuto then
