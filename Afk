@@ -1,0 +1,254 @@
+
+local coreGui = game:GetService("CoreGui")
+local virtualUser = game:GetService("VirtualUser")
+local runService = game:GetService("RunService")
+local userInputService = game:GetService("UserInputService")
+local v13 = game
+local players = v13:GetService("Players")
+local v14 = game
+local tweenService = v14:GetService("TweenService")
+local localPlayer = players.LocalPlayer
+
+local v21 = tick()
+local accumulatedBypasses = 0
+local d4shieAntiAFKGui = coreGui:FindFirstChild("D4shieAntiAFKGui")
+  or localPlayer.PlayerGui:FindFirstChild("D4shieAntiAFKGui")
+
+if d4shieAntiAFKGui then
+  if d4shieAntiAFKGui:GetAttribute("AccumulatedUptime") then
+    v21 = tick() - d4shieAntiAFKGui:GetAttribute("AccumulatedUptime")
+  end
+
+  if d4shieAntiAFKGui:GetAttribute("AccumulatedBypasses") then
+    accumulatedBypasses = d4shieAntiAFKGui:GetAttribute("AccumulatedBypasses")
+  end
+
+  d4shieAntiAFKGui:Destroy()
+end
+
+local d4shieAntiAFKGui2 = Instance.new("ScreenGui")
+d4shieAntiAFKGui2.Name = "D4shieAntiAFKGui"
+d4shieAntiAFKGui2.ResetOnSpawn = false
+d4shieAntiAFKGui2.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+if not pcall(function() d4shieAntiAFKGui2.Parent = coreGui end) then
+  d4shieAntiAFKGui2.Parent = localPlayer:WaitForChild("PlayerGui")
+end
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 240, 0, 135)
+mainFrame.Position = UDim2.new(0.75, 0, 0.1, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 20)
+mainFrame.BackgroundTransparency = 0.15
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = false
+mainFrame.Parent = d4shieAntiAFKGui2
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 14)
+uiCorner.Parent = mainFrame
+
+local uiStroke = Instance.new("UIStroke")
+uiStroke.Thickness = 2
+uiStroke.Transparency = 0.2
+uiStroke.Color = Color3.fromRGB(0, 255, 170)
+uiStroke.Parent = mainFrame
+
+local uiGradient = Instance.new("UIGradient")
+uiGradient.Color = ColorSequence.new({
+  ColorSequenceKeypoint.new(0, Color3.fromRGB(25, 25, 35)),
+  ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 10, 15)),
+})
+uiGradient.Rotation = 45
+uiGradient.Parent = mainFrame
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(1, 0, 0, 3)
+frame.Position = UDim2.new(0, 0, 0, 0)
+frame.BackgroundColor3 = Color3.fromRGB(0, 255, 170)
+frame.BorderSizePixel = 0
+frame.Parent = mainFrame
+
+local uiCorner2 = Instance.new("UICorner")
+uiCorner2.CornerRadius = UDim.new(0, 4)
+uiCorner2.Parent = frame
+
+local textLabel = Instance.new("TextLabel")
+textLabel.Size = UDim2.new(1, -16, 0, 32)
+textLabel.Position = UDim2.new(0, 12, 0, 6)
+textLabel.BackgroundTransparency = 1
+textLabel.Text = "ANTI-AFK Chris"
+textLabel.TextColor3 = Color3.fromRGB(240, 240, 255)
+textLabel.TextSize = 15
+textLabel.Font = Enum.Font.GothamBold
+textLabel.TextXAlignment = Enum.TextXAlignment.Left
+textLabel.Parent = mainFrame
+
+local frame2 = Instance.new("Frame")
+frame2.Size = UDim2.new(1, -24, 0, 1)
+frame2.Position = UDim2.new(0, 12, 0, 40)
+frame2.BackgroundColor3 = Color3.fromRGB(50, 50, 70)
+frame2.BorderSizePixel = 0
+frame2.Parent = mainFrame
+
+local textLabel2 = Instance.new("TextLabel")
+textLabel2.Size = UDim2.new(1, -24, 0, 24)
+textLabel2.Position = UDim2.new(0, 12, 0, 48)
+textLabel2.BackgroundTransparency = 1
+textLabel2.Text = "● Status: Active & Secured"
+textLabel2.TextColor3 = Color3.fromRGB(0, 255, 120)
+textLabel2.TextSize = 13
+textLabel2.Font = Enum.Font.GothamMedium
+textLabel2.TextXAlignment = Enum.TextXAlignment.Left
+textLabel2.Parent = mainFrame
+
+local textLabel3 = Instance.new("TextLabel")
+textLabel3.Size = UDim2.new(1, -24, 0, 24)
+textLabel3.Position = UDim2.new(0, 12, 0, 72)
+textLabel3.BackgroundTransparency = 1
+textLabel3.Text = "⏱ Uptime: 00:00:00"
+textLabel3.TextColor3 = Color3.fromRGB(180, 180, 200)
+textLabel3.TextSize = 13
+textLabel3.Font = Enum.Font.Gotham
+textLabel3.TextXAlignment = Enum.TextXAlignment.Left
+textLabel3.Parent = mainFrame
+
+local bypassCountLabel = Instance.new("TextLabel")
+bypassCountLabel.Name = "BypassCountLabel"
+bypassCountLabel.Size = UDim2.new(1, -24, 0, 24)
+bypassCountLabel.Position = UDim2.new(0, 12, 0, 96)
+bypassCountLabel.BackgroundTransparency = 1
+bypassCountLabel.Text = "🛡 Bypasses: " .. tostring(accumulatedBypasses)
+bypassCountLabel.TextColor3 = Color3.fromRGB(130, 130, 160)
+bypassCountLabel.TextSize = 12
+bypassCountLabel.Font = Enum.Font.Gotham
+bypassCountLabel.TextXAlignment = Enum.TextXAlignment.Left
+bypassCountLabel.Parent = mainFrame
+
+-- https://leakd.fr
+task.spawn(function()
+  local v22 = 0
+
+  while d4shieAntiAFKGui2.Parent do
+    v22 = (v22 + 0.002) % 1
+    local color = Color3.fromHSV(v22, 0.8, 1)
+    uiStroke.Color = color
+    frame.BackgroundColor3 = color
+    task.wait(0.03)
+  end
+end)
+local inputBegan = mainFrame.InputBegan
+local v23, position, position2
+inputBegan:Connect(function(p2)
+  if p2.UserInputType == Enum.UserInputType.MouseButton1
+    or p2.UserInputType == Enum.UserInputType.Touch then
+    v23 = true
+    position = p2.Position
+    position2 = mainFrame.Position
+    tweenService:Create(mainFrame, TweenInfo.new(0.1), { BackgroundTransparency = 0.05 }):Play()
+    p2.Changed:Connect(function()
+      if p2.UserInputState == Enum.UserInputState.End then
+        v23 = false
+        tweenService:Create(mainFrame, TweenInfo.new(0.2), {
+          BackgroundTransparency = 0.15,
+        }):Play()
+      end
+    end)
+  end
+end)
+local inputChanged = mainFrame.InputChanged
+local v24
+inputChanged:Connect(function(p3)
+  if p3.UserInputType == Enum.UserInputType.MouseMovement
+    or p3.UserInputType == Enum.UserInputType.Touch then
+    v24 = p3
+  end
+end)
+userInputService.InputChanged:Connect(function(input)
+  if input == v24 and v23 then
+    local v25 = input.Position - position
+    mainFrame.Position = UDim2.new(
+      position2.X.Scale, position2.X.Offset + v25.X, position2.Y.Scale,
+      position2.Y.Offset + v25.Y
+    )
+  end
+end)
+
+mainFrame.MouseEnter:Connect(function()
+  local new = TweenInfo.new
+  local easingStyle = Enum.EasingStyle
+  local quad = easingStyle.Quad
+  local easingDirection = Enum.EasingDirection
+  local v31 = new(0.2, quad, easingDirection.Out)
+
+  tweenService:Create(mainFrame, v31, { Size = UDim2.new(0, 246, 0, 139) }):Play()
+end)
+mainFrame.MouseLeave:Connect(function()
+  local new2 = TweenInfo.new
+  local easingStyle2 = Enum.EasingStyle
+  local quad2 = easingStyle2.Quad
+  local easingDirection2 = Enum.EasingDirection
+
+  tweenService:Create(mainFrame, new2(0.2, quad2, easingDirection2.Out), {
+    Size = UDim2.new(0, 240, 0, 135),
+  }):Play()
+end)
+
+local v39 = v21
+local count3 = accumulatedBypasses
+
+local function f4()
+  local v40 = tick() - v39
+
+  d4shieAntiAFKGui2:SetAttribute("AccumulatedUptime", v40)
+  d4shieAntiAFKGui2:SetAttribute("AccumulatedBypasses", count3)
+
+  local rounded = math.floor(v40 % 60)
+  local rounded2 = math.floor(v40 / 60 % 60)
+  local rounded3 = math.floor(v40 / 3600)
+
+  textLabel3.Text = string.format("⏱ Uptime: %02d:%02d:%02d", rounded3, rounded2, rounded)
+end
+
+local function f5()
+  pcall(function()
+    virtualUser:CaptureController()
+    virtualUser:ClickButton2(Vector2.new())
+
+    count3 = count3 + 1
+    bypassCountLabel.Text = "🛡 Bypasses: " .. tostring(count3)
+    d4shieAntiAFKGui2:SetAttribute("AccumulatedBypasses", count3)
+
+    textLabel2.Text = "⚡ Status: Bypassing AFK Check..."
+    textLabel2.TextColor3 = Color3.fromRGB(255, 170, 0)
+
+    task.wait(0.6)
+
+    textLabel2.Text = "● Status: Active & Secured"
+    textLabel2.TextColor3 = Color3.fromRGB(0, 255, 120)
+  end)
+end
+
+localPlayer.Idled:Connect(function()
+  f5()
+  local vector = Vector2.new(0, 0)
+  virtualUser:Button2Down(vector, workspace.CurrentCamera.CFrame)
+  task.wait(1)
+  local vector2 = Vector2.new(0, 0)
+  virtualUser:Button2Up(vector2, workspace.CurrentCamera.CFrame)
+end)
+local connect = runService.PreRender:Connect(function() f4() end)
+task.spawn(function()
+  while d4shieAntiAFKGui2.Parent do
+    task.wait(720)
+    f5()
+  end
+end)
+d4shieAntiAFKGui2.Destroying:Connect(function()
+  if connect then
+    connect:Disconnect()
+  end
+end)
+
+-- https://leakd.fr
