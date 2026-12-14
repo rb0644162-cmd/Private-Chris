@@ -55,6 +55,11 @@ local SELF_SCRIPT_URL = "https://raw.githubusercontent.com/rb0644162-cmd/Private
 local CONFIG_FOLDER = "PrivateChris_Mobile"
 local CONFIG_FILE = CONFIG_FOLDER .. "/navidad_state_" .. tostring(localPlayer.UserId) .. ".json"
 
+local CLAIM_CODES_LIST = {
+	"THANKSGIVING",
+	"MOMENTUM",
+}
+
 local XMAS_BOSS_DATA = {
 	{ Id = "CookieCrusher", DisplayName = "Cookie Crusher", ChestName = "Cookie Crate", Height = 100, ChestFront = Vector3.new(-1, 0, 0) },
 	{ Id = "FrostfangYeti", DisplayName = "Frostfang Yeti", ChestName = "Frostfang Chest", Height = 110, ChestFront = Vector3.new(0, 0, 1) },
@@ -127,6 +132,7 @@ local ShopState = {
 local ExtrasState = {
 	AutoExecute = false,
 	AntiAFKActive = false,
+	ClaimingCodes = false,
 }
 
 local queueTeleportFn = queue_on_teleport
@@ -269,6 +275,126 @@ local function activarAntiAFK(mostrarNotif)
 			WindUI:Notify({ Title = "Extras", Content = "Error al cargar Anti-AFK: " .. tostring(err), Duration = 4 })
 		end
 	end
+end
+
+local function findCodeRemotes()
+	local remotes = {}
+	local seen = {}
+	local candidateNames = {
+		"RedeemCode",
+		"ClaimCode",
+		"UseCode",
+		"Codes",
+		"CodeEvent",
+		"CodeFunction",
+		"RF/RedeemCode",
+		"RF/ClaimCode",
+		"RE/RedeemCode",
+		"RE/ClaimCode",
+	}
+
+	for _, name in ipairs(candidateNames) do
+		local obj = replicatedStorage:FindFirstChild(name, true)
+		if obj and (obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction")) and not seen[obj] then
+			seen[obj] = true
+			table.insert(remotes, obj)
+		end
+	end
+
+	for _, desc in ipairs(replicatedStorage:GetDescendants()) do
+		if (desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction")) and not seen[desc] then
+			local low = string.lower(desc.Name)
+			if string.find(low, "code", 1, true) or string.find(low, "redeem", 1, true) or string.find(low, "claim", 1, true) then
+				seen[desc] = true
+				table.insert(remotes, desc)
+			end
+		end
+	end
+
+	return remotes
+end
+
+local function invokeSingleCode(remote, code)
+	local payloads = {
+		{ code },
+		{ "Redeem", code },
+		{ "Claim", code },
+		{ { Code = code } },
+	}
+
+	for _, args in ipairs(payloads) do
+		if remote:IsA("RemoteFunction") then
+			local ok, res = pcall(function()
+				return remote:InvokeServer(table.unpack(args))
+			end)
+			if ok then
+				if res == true then
+					return true
+				end
+				if type(res) == "table" and (res.Success == true or res.Redeemed == true or res.Claimed == true or res.ok == true) then
+					return true
+				end
+				if type(res) == "string" then
+					local low = string.lower(res)
+					if string.find(low, "success", 1, true) or string.find(low, "redeem", 1, true) or string.find(low, "claim", 1, true) then
+						return true
+					end
+				end
+			end
+		elseif remote:IsA("RemoteEvent") then
+			local ok = pcall(function()
+				remote:FireServer(table.unpack(args))
+			end)
+			if ok then
+				return true
+			end
+		end
+	end
+
+	return false
+end
+
+local function claimChristmasCodes()
+	if ExtrasState.ClaimingCodes then
+		WindUI:Notify({ Title = "Codes", Content = "Ya se estan reclamando los codes...", Duration = 2.5 })
+		return
+	end
+
+	ExtrasState.ClaimingCodes = true
+	task.spawn(function()
+		local remotes = findCodeRemotes()
+		if #remotes == 0 then
+			ExtrasState.ClaimingCodes = false
+			WindUI:Notify({
+				Title = "Codes",
+				Content = "No se encontro remote de codes (" .. table.concat(CLAIM_CODES_LIST, ", ") .. ")",
+				Duration = 4,
+			})
+			return
+		end
+
+		local claimedCount = 0
+		for _, code in ipairs(CLAIM_CODES_LIST) do
+			local okCode = false
+			for _, remote in ipairs(remotes) do
+				if invokeSingleCode(remote, code) then
+					okCode = true
+				end
+				task.wait(0.12)
+			end
+			if okCode then
+				claimedCount += 1
+			end
+			task.wait(0.25)
+		end
+
+		ExtrasState.ClaimingCodes = false
+		WindUI:Notify({
+			Title = "Codes",
+			Content = string.format("Procesados %d/%d codes (%s)", claimedCount, #CLAIM_CODES_LIST, table.concat(CLAIM_CODES_LIST, ", ")),
+			Duration = 4,
+		})
+	end)
 end
 
 local function setRootCFrameClean(cf)
@@ -1312,6 +1438,16 @@ local autoExecToggle = afkSection:Toggle({
 			_G.NavidadKRL_QueuedThisSession = false
 			WindUI:Notify({ Title = "Extras", Content = "Auto Execute desactivado", Duration = 3 })
 		end
+	end,
+})
+
+local codesSection = extrasTab:Section({ Title = "Codes", Icon = "gift" })
+
+codesSection:Button({
+	Title = "Claim Codes",
+	Desc = "Reclama THANKSGIVING y MOMENTUM",
+	Callback = function()
+		claimChristmasCodes()
 	end,
 })
 
