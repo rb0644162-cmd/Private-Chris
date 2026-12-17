@@ -5,37 +5,19 @@ _G.NavidadKRL_Running = true
 
 local WindUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"))()
 
-WindUI:AddTheme({
-	Name = "RedTranslucent",
-	Accent = Color3.fromHex("B30000"),
-	Background = Color3.fromHex("1F0505"),
-	Outline = Color3.fromHex("990000"),
-	Text = Color3.fromHex("FFFFFF"),
-	Placeholder = Color3.fromHex("CCCCCC"),
-	Button = Color3.fromHex("4D0808"),
-	Icon = Color3.fromHex("FF3333"),
-})
-WindUI.TransparencyValue = 0.45
-WindUI:SetTheme("RedTranslucent")
-
 local Window = WindUI:CreateWindow({
-	Title = "Script Navidad KRL",
+	Title = "Navidad KRL",
 	Folder = "PrivateChris_Mobile",
 	Size = UDim2.fromOffset(500, 460),
-	Theme = "RedTranslucent",
 	Transparent = true,
 	HidePanelBackground = false,
 	NewElements = false,
 })
 
 Window:EditOpenButton({
-	Title = "Priv KRL",
+	Title = "Navidad KRL",
 	CornerRadius = UDim.new(0, 12),
 	StrokeThickness = 2,
-	Color = ColorSequence.new(
-		Color3.fromHex("990000"),
-		Color3.fromHex("1A1A1A")
-	),
 	OnlyMobile = false,
 	Enabled = true,
 	Draggable = true,
@@ -51,7 +33,6 @@ local httpService = game:GetService("HttpService")
 local localPlayer = players.LocalPlayer
 
 local AFK_SCRIPT_URL = "https://raw.githubusercontent.com/rb0644162-cmd/Private-Chris/refs/heads/main/Afk"
-local SELF_SCRIPT_URL = "https://raw.githubusercontent.com/rb0644162-cmd/Private-Chris/refs/heads/main/navidad"
 local CONFIG_FOLDER = "PrivateChris_Mobile"
 local CONFIG_FILE = CONFIG_FOLDER .. "/navidad_state_" .. tostring(localPlayer.UserId) .. ".json"
 
@@ -129,43 +110,37 @@ local ShopState = {
 	Status = "Idle",
 }
 
+local SellingState = {
+	Pets = {
+		Running = false,
+		SelectedMap = {},
+		Status = "Idle",
+	},
+	Auras = {
+		Running = false,
+		SelectedMap = {},
+		Status = "Idle",
+	},
+	Skins = {
+		Running = false,
+		SelectedMap = {},
+		Status = "Idle",
+	},
+}
+
 local ExtrasState = {
-	AutoExecute = false,
 	AntiAFKActive = false,
 	ClaimingCodes = false,
 }
 
-local queueTeleportFn = queue_on_teleport
-	or (syn and syn.queue_on_teleport)
-	or (fluxus and fluxus.queue_on_teleport)
-	or (krnl and krnl.queue_on_teleport)
-
-_G.NavidadKRL_QueuedThisSession = _G.NavidadKRL_QueuedThisSession or false
-
-local function enqueueSelfOnTeleport(force)
-	if not ExtrasState.AutoExecute or type(queueTeleportFn) ~= "function" then
-		return
+local function mapToList(map)
+	local list = {}
+	for k, v in pairs(map) do
+		if v then
+			table.insert(list, k)
+		end
 	end
-	if _G.NavidadKRL_QueuedThisSession and not force then
-		return
-	end
-	_G.NavidadKRL_QueuedThisSession = true
-
-	local payload = string.format([[
-_G.NavidadKRL_Running = false
-_G.NavidadKRL_QueuedThisSession = false
-if not game:IsLoaded() then
-	game.Loaded:Wait()
-end
-task.wait(1.5)
-pcall(function()
-	loadstring(game:HttpGet(%q))()
-end)
-]], SELF_SCRIPT_URL)
-
-	pcall(function()
-		queueTeleportFn(payload)
-	end)
+	return list
 end
 
 local function saveConfig()
@@ -177,36 +152,14 @@ local function saveConfig()
 			makefolder(CONFIG_FOLDER)
 		end
 
-		local selectedBosses = {}
-		for name, active in pairs(FarmBossState.SelectedMap) do
-			if active then
-				table.insert(selectedBosses, name)
-			end
-		end
-
-		local selectedKeys = {}
-		for name, active in pairs(FarmKeysState.SelectedMap) do
-			if active then
-				table.insert(selectedKeys, name)
-			end
-		end
-
-		local selectedShop = {}
-		for label, active in pairs(ShopState.SelectedMap) do
-			if active then
-				table.insert(selectedShop, label)
-			end
-		end
-
 		local data = {
-			BossSelected = selectedBosses,
+			BossSelected = mapToList(FarmBossState.SelectedMap),
 			BossSortDirection = FarmBossState.SortDirection,
-			BossRunning = FarmBossState.Running,
-			KeysSelected = selectedKeys,
-			KeysRunning = FarmKeysState.Running,
-			ShopSelected = selectedShop,
-			ShopRunning = ShopState.Running,
-			AutoExecute = ExtrasState.AutoExecute,
+			KeysSelected = mapToList(FarmKeysState.SelectedMap),
+			ShopSelected = mapToList(ShopState.SelectedMap),
+			SellPetsSelected = mapToList(SellingState.Pets.SelectedMap),
+			SellAurasSelected = mapToList(SellingState.Auras.SelectedMap),
+			SellSkinsSelected = mapToList(SellingState.Skins.SelectedMap),
 			AntiAFKActive = ExtrasState.AntiAFKActive,
 		}
 
@@ -254,8 +207,20 @@ if savedConfig then
 			end
 		end
 	end
-	if type(savedConfig.AutoExecute) == "boolean" then
-		ExtrasState.AutoExecute = savedConfig.AutoExecute
+	if type(savedConfig.SellPetsSelected) == "table" then
+		for _, name in ipairs(savedConfig.SellPetsSelected) do
+			SellingState.Pets.SelectedMap[name] = true
+		end
+	end
+	if type(savedConfig.SellAurasSelected) == "table" then
+		for _, name in ipairs(savedConfig.SellAurasSelected) do
+			SellingState.Auras.SelectedMap[name] = true
+		end
+	end
+	if type(savedConfig.SellSkinsSelected) == "table" then
+		for _, name in ipairs(savedConfig.SellSkinsSelected) do
+			SellingState.Skins.SelectedMap[name] = true
+		end
 	end
 	if type(savedConfig.AntiAFKActive) == "boolean" then
 		ExtrasState.AntiAFKActive = savedConfig.AntiAFKActive
@@ -1219,27 +1184,357 @@ local function startShopLoop()
 	end)
 end
 
-local initialBossTable = {}
-for name, active in pairs(FarmBossState.SelectedMap) do
-	if active then
-		table.insert(initialBossTable, name)
+-- ============================================================
+-- SELLING (PETS, AURAS, SKINS)
+-- ============================================================
+local INVENTORY_FOLDER_MAP = {
+	Pets = { "petsFolder", "PetsFolder", "Pets", "pets", "OwnedPets" },
+	Auras = { "aurasFolder", "AurasFolder", "Auras", "auras", "OwnedAuras" },
+	Skins = { "machineSkinsFolder", "MachineSkinsFolder", "skinsFolder", "SkinsFolder", "Skins", "skins", "OwnedSkins" },
+}
+
+local function getMachineSkinConfigSafe()
+	local sharedFolder = replicatedStorage:FindFirstChild("shared")
+	local cfgFolder = sharedFolder and sharedFolder:FindFirstChild("config")
+	local mod = cfgFolder and cfgFolder:FindFirstChild("MachineSkinConfig")
+	if mod and mod:IsA("ModuleScript") then
+		local ok, tbl = pcall(require, mod)
+		if ok and type(tbl) == "table" then
+			return tbl
+		end
 	end
+	return nil
 end
+
+local function findInventoryContainer(category)
+	local names = {}
+	if category == "Skins" then
+		local skinCfg = getMachineSkinConfigSafe()
+		if skinCfg and type(skinCfg.INVENTORY_FOLDER_NAME) == "string" and skinCfg.INVENTORY_FOLDER_NAME ~= "" then
+			table.insert(names, skinCfg.INVENTORY_FOLDER_NAME)
+		end
+	end
+	for _, n in ipairs(INVENTORY_FOLDER_MAP[category] or {}) do
+		table.insert(names, n)
+	end
+
+	local searchRoots = {
+		localPlayer,
+		localPlayer:FindFirstChild("Inventory"),
+		localPlayer:FindFirstChild("inventory"),
+		localPlayer:FindFirstChild("Data"),
+		localPlayer:FindFirstChild("data"),
+		localPlayer:FindFirstChild("PlayerData"),
+	}
+
+	for _, root in ipairs(searchRoots) do
+		if root then
+			for _, folderName in ipairs(names) do
+				local found = root:FindFirstChild(folderName)
+				if found then
+					return found
+				end
+			end
+		end
+	end
+
+	return nil
+end
+
+local function scanInventoryNames(category)
+	local names = {}
+	local seen = {}
+	local container = findInventoryContainer(category)
+
+	if container then
+		for _, child in ipairs(container:GetChildren()) do
+			if child:IsA("Folder") and #child:GetChildren() > 0 then
+				for _, item in ipairs(child:GetChildren()) do
+					if not seen[item.Name] then
+						seen[item.Name] = true
+						table.insert(names, item.Name)
+					end
+				end
+			else
+				if not seen[child.Name] then
+					seen[child.Name] = true
+					table.insert(names, child.Name)
+				end
+			end
+		end
+	end
+
+	table.sort(names)
+	return names
+end
+
+local function findInventoryInstancesByName(category, itemName)
+	local instances = {}
+	local container = findInventoryContainer(category)
+	if not container then
+		return instances
+	end
+
+	for _, child in ipairs(container:GetChildren()) do
+		if child:IsA("Folder") and #child:GetChildren() > 0 then
+			for _, item in ipairs(child:GetChildren()) do
+				if item.Name == itemName then
+					table.insert(instances, item)
+				end
+			end
+		elseif child.Name == itemName then
+			table.insert(instances, child)
+		end
+	end
+
+	return instances
+end
+
+local function getMachineSkinRemote()
+	local skinCfg = getMachineSkinConfigSafe()
+	local remoteName = (skinCfg and type(skinCfg.REMOTE_NAME) == "string" and skinCfg.REMOTE_NAME) or "machineSkinRemote"
+
+	local rEvents = replicatedStorage:FindFirstChild("rEvents")
+	if rEvents then
+		local found = rEvents:FindFirstChild(remoteName, true) or rEvents:FindFirstChild("machineSkinRemote", true)
+		if found and (found:IsA("RemoteFunction") or found:IsA("RemoteEvent")) then
+			return found
+		end
+	end
+
+	local fallback = replicatedStorage:FindFirstChild(remoteName, true) or replicatedStorage:FindFirstChild("machineSkinRemote", true)
+	if fallback and (fallback:IsA("RemoteFunction") or fallback:IsA("RemoteEvent")) then
+		return fallback
+	end
+
+	return nil
+end
+
+local function invokeRemoteAny(remote, ...)
+	if not remote then
+		return false, nil
+	end
+	if remote:IsA("RemoteFunction") then
+		local ok, res = pcall(function(...)
+			return remote:InvokeServer(...)
+		end, ...)
+		if ok then
+			if type(res) == "table" then
+				return res.Ok == true or res.Success == true or res.ok == true, res
+			end
+			return res == true or res ~= nil, res
+		end
+		return false, res
+	elseif remote:IsA("RemoteEvent") then
+		local ok = pcall(function(...)
+			remote:FireServer(...)
+		end, ...)
+		return ok, nil
+	end
+	return false, nil
+end
+
+local function findSellRemotes(category)
+	local remotes = {}
+	local seen = {}
+	local catLow = string.lower(category)
+	local singularLow = string.sub(catLow, 1, #catLow - 1)
+
+	local candidateNames = {
+		"sellPetEvent",
+		"sellPetsEvent",
+		"sellAuraEvent",
+		"sellSkinEvent",
+		"SellPet",
+		"SellAura",
+		"SellSkin",
+		"Sell" .. category,
+		"RF/Sell" .. category,
+		"RE/Sell" .. category,
+	}
+
+	local rEvents = replicatedStorage:FindFirstChild("rEvents")
+	if rEvents then
+		for _, desc in ipairs(rEvents:GetDescendants()) do
+			if (desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction")) and not seen[desc] then
+				local low = string.lower(desc.Name)
+				if string.find(low, "sell", 1, true) and (string.find(low, singularLow, 1, true) or low == "sellevent" or low == "sell") then
+					seen[desc] = true
+					table.insert(remotes, desc)
+				end
+			end
+		end
+	end
+
+	for _, name in ipairs(candidateNames) do
+		local obj = replicatedStorage:FindFirstChild(name, true)
+		if obj and (obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction")) and not seen[obj] then
+			seen[obj] = true
+			table.insert(remotes, obj)
+		end
+	end
+
+	for _, desc in ipairs(replicatedStorage:GetDescendants()) do
+		if (desc:IsA("RemoteEvent") or desc:IsA("RemoteFunction")) and not seen[desc] then
+			local low = string.lower(desc.Name)
+			if string.find(low, "sell", 1, true) and string.find(low, singularLow, 1, true) then
+				seen[desc] = true
+				table.insert(remotes, desc)
+			end
+		end
+	end
+
+	return remotes
+end
+
+local function trySellSkinsBatch(skinKeys)
+	if #skinKeys == 0 then
+		return false
+	end
+
+	local skinRemote = getMachineSkinRemote()
+	if skinRemote then
+		if #skinKeys > 1 then
+			local batchOk = invokeRemoteAny(skinRemote, "sellMany", skinKeys)
+			if batchOk then
+				return true
+			end
+		end
+		local soldAny = false
+		for _, key in ipairs(skinKeys) do
+			local okOne = invokeRemoteAny(skinRemote, "sell", key)
+			if okOne then
+				soldAny = true
+			end
+			task.wait(0.12)
+		end
+		if soldAny then
+			return true
+		end
+	end
+
+	local fallbackRemotes = findSellRemotes("Skins")
+	for _, remote in ipairs(fallbackRemotes) do
+		for _, key in ipairs(skinKeys) do
+			local ok = invokeRemoteAny(remote, "sell", key) or invokeRemoteAny(remote, key)
+			if ok then
+				return true
+			end
+		end
+	end
+
+	return false
+end
+
+local function trySellItem(category, itemName, remotes)
+	if category == "Skins" then
+		return trySellSkinsBatch({ itemName })
+	end
+
+	if not remotes or #remotes == 0 then
+		return false
+	end
+
+	local instances = findInventoryInstancesByName(category, itemName)
+	local targetObj = instances[1]
+	local payloads = {}
+
+	if targetObj then
+		table.insert(payloads, { "sellPet", targetObj })
+		table.insert(payloads, { "sell", targetObj })
+		table.insert(payloads, { "Sell", targetObj })
+		table.insert(payloads, { targetObj })
+	end
+	table.insert(payloads, { "sell" .. category, itemName })
+	table.insert(payloads, { "sell", itemName })
+	table.insert(payloads, { "Sell", itemName })
+	table.insert(payloads, { itemName })
+
+	for _, remote in ipairs(remotes) do
+		for _, args in ipairs(payloads) do
+			local ok = invokeRemoteAny(remote, table.unpack(args))
+			if ok then
+				return true
+			end
+		end
+	end
+
+	return false
+end
+
+local function startSellLoop(category)
+	local st = SellingState[category]
+	if not st or st.Running then
+		return
+	end
+	st.Running = true
+
+	task.spawn(function()
+		while st.Running do
+			local selected = mapToList(st.SelectedMap)
+			if #selected == 0 then
+				st.Status = "Selecciona 1 o más en " .. category
+				task.wait(0.4)
+			elseif category == "Skins" then
+				local skinRemote = getMachineSkinRemote()
+				if not skinRemote then
+					st.Status = "No se encontró machineSkinRemote"
+					task.wait(0.8)
+				else
+					local toSell = {}
+					for _, skinKey in ipairs(selected) do
+						if not st.Running then
+							break
+						end
+						local count = #findInventoryInstancesByName("Skins", skinKey)
+						if count > 0 then
+							table.insert(toSell, skinKey)
+						end
+					end
+
+					if #toSell > 0 then
+						st.Status = string.format("Vendiendo %d skin(s)...", #toSell)
+						trySellSkinsBatch(toSell)
+						task.wait(0.35)
+					else
+						st.Status = "Esperando skins seleccionadas en inventario..."
+						task.wait(0.4)
+					end
+				end
+			else
+				local remotes = findSellRemotes(category)
+				if #remotes == 0 then
+					st.Status = "No se encontró remote de venta para " .. category
+					task.wait(0.8)
+				else
+					for _, itemName in ipairs(selected) do
+						if not st.Running then
+							break
+						end
+						local count = #findInventoryInstancesByName(category, itemName)
+						if count > 0 then
+							st.Status = string.format("Vendiendo %s (%d en inv)...", itemName, count)
+							trySellItem(category, itemName, remotes)
+							task.wait(0.25)
+						else
+							st.Status = "Esperando " .. itemName .. " en inventario..."
+						end
+					end
+				end
+			end
+			task.wait(0.35)
+		end
+		st.Status = "Idle"
+	end)
+end
+
+-- ============================================================
+-- UI
+-- ============================================================
+local initialBossTable = mapToList(FarmBossState.SelectedMap)
 rebuildOrder()
-
-local initialKeysTable = {}
-for name, active in pairs(FarmKeysState.SelectedMap) do
-	if active then
-		table.insert(initialKeysTable, name)
-	end
-end
-
-local initialShopTable = {}
-for label, active in pairs(ShopState.SelectedMap) do
-	if active then
-		table.insert(initialShopTable, label)
-	end
-end
+local initialKeysTable = mapToList(FarmKeysState.SelectedMap)
+local initialShopTable = mapToList(ShopState.SelectedMap)
 
 local christmasTab = Window:Tab({ Title = "Navidad", Icon = "snowflake" })
 
@@ -1298,14 +1593,13 @@ farmBossSection:Dropdown({
 	end,
 })
 
-local wantBossAuto = savedConfig and savedConfig.BossRunning == true
-local bossToggle = farmBossSection:Toggle({
+farmBossSection:Toggle({
 	Title = "Auto Farm Boss",
-	Default = wantBossAuto or false,
+	Default = false,
 	Callback = function(enabled)
 		if enabled then
 			if #FarmBossState.Order == 0 then
-				WindUI:Notify({ Title = "Navidad", Content = "Selecciona al menos 1 boss", Duration = 3 })
+				WindUI:Notify({ Title = "Navidad KRL", Content = "Selecciona al menos 1 boss", Duration = 3 })
 			end
 			startFarmBossCycle()
 		else
@@ -1313,7 +1607,6 @@ local bossToggle = farmBossSection:Toggle({
 			FarmBossState.ActiveHoverCFrame = nil
 			FarmBossState.Status = "Idle"
 		end
-		saveConfig()
 	end,
 })
 
@@ -1343,21 +1636,19 @@ farmKeysSection:Dropdown({
 	end,
 })
 
-local wantKeysAuto = savedConfig and savedConfig.KeysRunning == true
-local keysToggle = farmKeysSection:Toggle({
+farmKeysSection:Toggle({
 	Title = "Auto Farm Keys",
-	Default = wantKeysAuto or false,
+	Default = false,
 	Callback = function(enabled)
 		if enabled then
 			if not FarmKeysState.SelectedMap["Gilded Gingerbread Wanderer"] then
-				WindUI:Notify({ Title = "Navidad", Content = "Seleccion", Duration = 3 })
+				WindUI:Notify({ Title = "Navidad KRL", Content = "Seleccion", Duration = 3 })
 			end
 			startFarmKeysLoop()
 		else
 			FarmKeysState.Running = false
 			FarmKeysState.Status = "Idle"
 		end
-		saveConfig()
 	end,
 })
 
@@ -1387,11 +1678,10 @@ shopSection:Dropdown({
 	end,
 })
 
-local wantShopAuto = savedConfig and savedConfig.ShopRunning == true
-local shopToggle = shopSection:Toggle({
+shopSection:Toggle({
 	Title = "Auto Buy Shop",
 	Desc = "Compra ítems seleccionados",
-	Default = wantShopAuto or false,
+	Default = false,
 	Callback = function(enabled)
 		if enabled then
 			local hasAny = false
@@ -1402,17 +1692,97 @@ local shopToggle = shopSection:Toggle({
 				end
 			end
 			if not hasAny then
-				WindUI:Notify({ Title = "Navidad", Content = "Selecciona al menos 1 ítem en Shop", Duration = 3 })
+				WindUI:Notify({ Title = "Navidad KRL", Content = "Selecciona al menos 1 ítem en Shop", Duration = 3 })
 			end
 			startShopLoop()
 		else
 			ShopState.Running = false
 			ShopState.Status = "Idle"
 		end
-		saveConfig()
 	end,
 })
 
+-- PESTAÑA SELLING
+local sellingTab = Window:Tab({ Title = "Selling", Icon = "shopping-cart" })
+
+local function buildSellingSection(category, sectionTitle, iconName)
+	local section = sellingTab:Section({ Title = sectionTitle, Icon = iconName })
+	local statusPara = section:Paragraph({ Title = "Estado " .. category, Desc = "Idle" })
+
+	local initialValues = scanInventoryNames(category)
+	if #initialValues == 0 then
+		initialValues = { "Sin elementos detectados" }
+	end
+	local initialSelected = mapToList(SellingState[category].SelectedMap)
+
+	local dropdown = section:Dropdown({
+		Title = "Seleccionar " .. category,
+		Values = initialValues,
+		Multi = true,
+		AllowNone = true,
+		Default = initialSelected,
+		Callback = function(selected)
+			table.clear(SellingState[category].SelectedMap)
+			if type(selected) == "table" then
+				for k, v in pairs(selected) do
+					if type(k) == "string" and v == true and k ~= "Sin elementos detectados" then
+						SellingState[category].SelectedMap[k] = true
+					elseif type(v) == "string" and v ~= "Sin elementos detectados" then
+						SellingState[category].SelectedMap[v] = true
+					end
+				end
+			elseif type(selected) == "string" and selected ~= "" and selected ~= "Sin elementos detectados" then
+				SellingState[category].SelectedMap[selected] = true
+			end
+			saveConfig()
+		end,
+	})
+
+	section:Button({
+		Title = "Actualizar " .. category,
+		Desc = "Re-escanea tu inventario de " .. string.lower(category),
+		Callback = function()
+			local updated = scanInventoryNames(category)
+			if #updated == 0 then
+				updated = { "Sin elementos detectados" }
+			end
+			pcall(function()
+				if type(dropdown.Refresh) == "function" then
+					dropdown:Refresh(updated, true)
+				end
+			end)
+			WindUI:Notify({
+				Title = "Selling",
+				Content = string.format("%s actualizados: %d encontrados", category, #updated),
+				Duration = 2.5,
+			})
+		end,
+	})
+
+	section:Toggle({
+		Title = "Auto Sell " .. category,
+		Default = false,
+		Callback = function(enabled)
+			if enabled then
+				if #mapToList(SellingState[category].SelectedMap) == 0 then
+					WindUI:Notify({ Title = "Selling", Content = "Selecciona al menos 1 en " .. category, Duration = 3 })
+				end
+				startSellLoop(category)
+			else
+				SellingState[category].Running = false
+				SellingState[category].Status = "Idle"
+			end
+		end,
+	})
+
+	return statusPara
+end
+
+local sellPetsStatusPara = buildSellingSection("Pets", "Sell Pets", "star")
+local sellAurasStatusPara = buildSellingSection("Auras", "Sell Auras", "sparkles")
+local sellSkinsStatusPara = buildSellingSection("Skins", "Sell Skins", "gift")
+
+-- PESTAÑA EXTRAS
 local extrasTab = Window:Tab({ Title = "Extras", Icon = "sparkles" })
 local afkSection = extrasTab:Section({ Title = "AFK", Icon = "shield" })
 
@@ -1421,23 +1791,6 @@ afkSection:Button({
 	Desc = "Carga el script Anti-AFK externo",
 	Callback = function()
 		activarAntiAFK(true)
-	end,
-})
-
-local autoExecToggle = afkSection:Toggle({
-	Title = "Auto Execute",
-	Desc = "Guarda el estado y re-ejecuta el script al hacer rejoin",
-	Default = ExtrasState.AutoExecute,
-	Callback = function(enabled)
-		ExtrasState.AutoExecute = enabled
-		saveConfig()
-		if enabled then
-			enqueueSelfOnTeleport(true)
-			WindUI:Notify({ Title = "Extras", Content = "Auto Execute activado", Duration = 3 })
-		else
-			_G.NavidadKRL_QueuedThisSession = false
-			WindUI:Notify({ Title = "Extras", Content = "Auto Execute desactivado", Duration = 3 })
-		end
 	end,
 })
 
@@ -1450,39 +1803,6 @@ codesSection:Button({
 		claimChristmasCodes()
 	end,
 })
-
--- Reactivar funciones, listas y Anti-AFK tras el rejoin sin romper la UI visible
-task.defer(function()
-	rebuildOrder()
-	if wantBossAuto then
-		pcall(function() bossToggle:Set(true) end)
-		startFarmBossCycle()
-	end
-	if wantKeysAuto then
-		pcall(function() keysToggle:Set(true) end)
-		startFarmKeysLoop()
-	end
-	if wantShopAuto then
-		pcall(function() shopToggle:Set(true) end)
-		startShopLoop()
-	end
-	if ExtrasState.AutoExecute then
-		pcall(function() autoExecToggle:Set(true) end)
-		enqueueSelfOnTeleport(false)
-	end
-	if ExtrasState.AntiAFKActive then
-		task.wait(1)
-		activarAntiAFK(false)
-	end
-end)
-
-if localPlayer.OnTeleport then
-	localPlayer.OnTeleport:Connect(function()
-		if ExtrasState.AutoExecute then
-			enqueueSelfOnTeleport(true)
-		end
-	end)
-end
 
 task.spawn(function()
 	while true do
@@ -1499,6 +1819,9 @@ task.spawn(function()
 			end
 			keysStatusPara:SetDesc(FarmKeysState.Status)
 			shopStatusPara:SetDesc(ShopState.Status)
+			sellPetsStatusPara:SetDesc(SellingState.Pets.Status)
+			sellAurasStatusPara:SetDesc(SellingState.Auras.Status)
+			sellSkinsStatusPara:SetDesc(SellingState.Skins.Status)
 		end)
 		task.wait(0.3)
 	end
