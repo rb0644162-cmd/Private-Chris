@@ -1,0 +1,1491 @@
+-- Christian Priv // Kronos Clean v6.0
+-- Interfaz minimalista, limpia y cómoda para móvil/PC (LayoutOrder corregido)
+-- Todas las funciones integradas
+
+local players = game:GetService("Players")
+local replicatedStorage = game:GetService("ReplicatedStorage")
+local statsService = game:GetService("Stats")
+local lighting = game:GetService("Lighting")
+local virtualInputManager = game:GetService("VirtualInputManager")
+local workspaceService = game:GetService("Workspace")
+local userInputService = game:GetService("UserInputService")
+local virtualUser = game:GetService("VirtualUser")
+local runService = game:GetService("RunService")
+local tweenService = game:GetService("TweenService")
+local coreGui = game:GetService("CoreGui")
+
+local localPlayer = players.LocalPlayer
+local PlayerGui = localPlayer:WaitForChild("PlayerGui")
+local RS = replicatedStorage
+
+-- Limpiar UI previa
+local guiParent = (gethui and gethui()) or coreGui
+for _, oldName in ipairs({ "ChristianPriv_KronosClean", "ChristianPriv_KronosHUD", "ChristianPriv_VortexHUD" }) do
+	local old = guiParent:FindFirstChild(oldName)
+	if old then old:Destroy() end
+end
+
+-- Paleta limpia y sobria (sin brillos excesivos ni bordes recargados)
+local Theme = {
+	Bg = Color3.fromHex("111115"),        -- Gris carbón oscuro
+	Sidebar = Color3.fromHex("16161C"),   -- Panel lateral
+	Card = Color3.fromHex("1C1C24"),      -- Tarjeta de sección
+	Control = Color3.fromHex("23232D"),   -- Fondo de controles
+	ControlHover = Color3.fromHex("2B2B37"),
+	Accent = Color3.fromHex("5E3A8C"),    -- Púrpura sobrio Kronos
+	Gold = Color3.fromHex("C9A646"),      -- Dorado discreto
+	Stroke = Color3.fromHex("2E2E3B"),    -- Borde sutil
+	Text = Color3.fromHex("EAEAF0"),
+	SubText = Color3.fromHex("9A9AAE"),
+	Good = Color3.fromHex("39D98A"),
+}
+
+local function addCorner(parent, r)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r or 6)
+	c.Parent = parent
+	return c
+end
+
+local function addStroke(parent, color, thickness, trans)
+	local s = Instance.new("UIStroke")
+	s.Color = color or Theme.Stroke
+	s.Thickness = thickness or 1
+	s.Transparency = trans or 0
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+	return s
+end
+
+local function addPadding(parent, t, b, l, r)
+	local p = Instance.new("UIPadding")
+	p.PaddingTop = UDim.new(0, t or 6)
+	p.PaddingBottom = UDim.new(0, b or 6)
+	p.PaddingLeft = UDim.new(0, l or 6)
+	p.PaddingRight = UDim.new(0, r or 6)
+	p.Parent = parent
+	return p
+end
+
+local function makeDraggable(frame, handle)
+	handle = handle or frame
+	local dragging, dragInput, dragStart, startPos
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = frame.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then dragging = false end
+			end)
+		end
+	end)
+	handle.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+	userInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+end
+
+-- ScreenGui principal
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ChristianPriv_KronosClean"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = guiParent
+
+-- Notificaciones discretas
+local NotifyHolder = Instance.new("Frame")
+NotifyHolder.Size = UDim2.new(0, 210, 1, -16)
+NotifyHolder.Position = UDim2.new(1, -218, 0, 8)
+NotifyHolder.BackgroundTransparency = 1
+NotifyHolder.ZIndex = 30
+NotifyHolder.Parent = ScreenGui
+
+local NotifyList = Instance.new("UIListLayout")
+NotifyList.VerticalAlignment = Enum.VerticalAlignment.Bottom
+NotifyList.SortOrder = Enum.SortOrder.LayoutOrder
+NotifyList.Padding = UDim.new(0, 4)
+NotifyList.Parent = NotifyHolder
+
+local notifyCount = 0
+local function Notify(cfg)
+	notifyCount += 1
+	local toast = Instance.new("Frame")
+	toast.LayoutOrder = notifyCount
+	toast.Size = UDim2.new(1, 0, 0, 0)
+	toast.AutomaticSize = Enum.AutomaticSize.Y
+	toast.BackgroundColor3 = Theme.Card
+	toast.BorderSizePixel = 0
+	toast.ZIndex = 31
+	toast.Parent = NotifyHolder
+	addCorner(toast, 6)
+	addStroke(toast, Theme.Stroke, 1, 0.2)
+	addPadding(toast, 6, 6, 8, 8)
+
+	local tl = Instance.new("UIListLayout")
+	tl.SortOrder = Enum.SortOrder.LayoutOrder
+	tl.Padding = UDim.new(0, 2)
+	tl.Parent = toast
+
+	local t = Instance.new("TextLabel")
+	t.LayoutOrder = 1
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.new(1, 0, 0, 13)
+	t.Font = Enum.Font.GothamBold
+	t.TextSize = 11
+	t.TextColor3 = Theme.Gold
+	t.TextXAlignment = Enum.TextXAlignment.Left
+	t.Text = cfg.Title or "Info"
+	t.ZIndex = 32
+	t.Parent = toast
+
+	if cfg.Content and cfg.Content ~= "" then
+		local c = Instance.new("TextLabel")
+		c.LayoutOrder = 2
+		c.BackgroundTransparency = 1
+		c.Size = UDim2.new(1, 0, 0, 0)
+		c.AutomaticSize = Enum.AutomaticSize.Y
+		c.Font = Enum.Font.Gotham
+		c.TextSize = 10
+		c.TextWrapped = true
+		c.TextColor3 = Theme.Text
+		c.TextXAlignment = Enum.TextXAlignment.Left
+		c.Text = cfg.Content
+		c.ZIndex = 32
+		c.Parent = toast
+	end
+
+	task.delay(cfg.Duration or 2.5, function()
+		if toast and toast.Parent then toast:Destroy() end
+	end)
+end
+
+-- Ventana principal (compacta y limpia)
+local Main = Instance.new("Frame")
+Main.Name = "MainWindow"
+Main.Size = UDim2.fromOffset(470, 285)
+Main.AnchorPoint = Vector2.new(0.5, 0.5)
+Main.Position = UDim2.new(0.5, 0, 0.52, 0)
+Main.BackgroundColor3 = Theme.Bg
+Main.BorderSizePixel = 0
+Main.Parent = ScreenGui
+addCorner(Main, 10)
+addStroke(Main, Theme.Stroke, 1.2, 0)
+
+-- Auto-escala para celular
+local uiScale = Instance.new("UIScale")
+uiScale.Parent = Main
+local function updateScale()
+	local cam = workspaceService.CurrentCamera
+	if not cam then return end
+	local vp = cam.ViewportSize
+	if vp.X < 620 or vp.Y < 360 then
+		uiScale.Scale = math.clamp(math.min(vp.X / 520, vp.Y / 320), 0.72, 1)
+	else
+		uiScale.Scale = 1
+	end
+end
+updateScale()
+if workspaceService.CurrentCamera then
+	workspaceService.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+end
+
+-- Botón flotante (SOLO visible al minimizar) — cápsula limpia con acento degradado
+local FloatBtn = Instance.new("TextButton")
+FloatBtn.Name = "OpenBtn"
+FloatBtn.Size = UDim2.fromOffset(106, 34)
+FloatBtn.AnchorPoint = Vector2.new(0, 0.5)
+FloatBtn.Position = UDim2.new(0, 14, 0.5, 0)
+FloatBtn.BackgroundColor3 = Color3.fromHex("15141C")
+FloatBtn.Text = ""
+FloatBtn.AutoButtonColor = false
+FloatBtn.Visible = false
+FloatBtn.Parent = ScreenGui
+addCorner(FloatBtn, 10)
+
+local FloatGrad = Instance.new("UIGradient")
+FloatGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromHex("241836")),
+	ColorSequenceKeypoint.new(1, Color3.fromHex("15141C")),
+})
+FloatGrad.Rotation = 15
+FloatGrad.Parent = FloatBtn
+
+local FloatStroke = addStroke(FloatBtn, Theme.Gold, 1.2, 0.25)
+local FloatStrokeGrad = Instance.new("UIGradient")
+FloatStrokeGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Theme.Gold),
+	ColorSequenceKeypoint.new(0.6, Theme.Accent),
+	ColorSequenceKeypoint.new(1, Theme.Stroke),
+})
+FloatStrokeGrad.Rotation = 25
+FloatStrokeGrad.Parent = FloatStroke
+
+local FloatBar = Instance.new("Frame")
+FloatBar.Size = UDim2.new(0, 4, 0.62, 0)
+FloatBar.Position = UDim2.new(0, 8, 0.19, 0)
+FloatBar.BackgroundColor3 = Theme.Gold
+FloatBar.BorderSizePixel = 0
+FloatBar.Parent = FloatBtn
+addCorner(FloatBar, 2)
+
+local FloatTitle = Instance.new("TextLabel")
+FloatTitle.BackgroundTransparency = 1
+FloatTitle.Size = UDim2.new(1, -20, 0, 15)
+FloatTitle.Position = UDim2.new(0, 17, 0, 4)
+FloatTitle.Font = Enum.Font.GothamBold
+FloatTitle.TextSize = 11
+FloatTitle.TextColor3 = Theme.Text
+FloatTitle.TextXAlignment = Enum.TextXAlignment.Left
+FloatTitle.Text = "KRONOS"
+FloatTitle.Parent = FloatBtn
+
+local FloatSub = Instance.new("TextLabel")
+FloatSub.BackgroundTransparency = 1
+FloatSub.Size = UDim2.new(1, -20, 0, 12)
+FloatSub.Position = UDim2.new(0, 17, 0, 18)
+FloatSub.Font = Enum.Font.GothamMedium
+FloatSub.TextSize = 9
+FloatSub.TextColor3 = Theme.Gold
+FloatSub.TextXAlignment = Enum.TextXAlignment.Left
+FloatSub.Text = "Abrir menú"
+FloatSub.Parent = FloatBtn
+
+FloatBtn.MouseEnter:Connect(function()
+	tweenService:Create(FloatBtn, TweenInfo.new(0.14), { BackgroundColor3 = Color3.fromHex("1E1B2A") }):Play()
+	tweenService:Create(FloatStroke, TweenInfo.new(0.14), { Transparency = 0.05 }):Play()
+end)
+FloatBtn.MouseLeave:Connect(function()
+	tweenService:Create(FloatBtn, TweenInfo.new(0.14), { BackgroundColor3 = Color3.fromHex("15141C") }):Play()
+	tweenService:Create(FloatStroke, TweenInfo.new(0.14), { Transparency = 0.25 }):Play()
+end)
+
+makeDraggable(FloatBtn)
+
+local function setMinimized(min)
+	Main.Visible = not min
+	FloatBtn.Visible = min
+end
+
+FloatBtn.MouseButton1Click:Connect(function()
+	setMinimized(false)
+end)
+
+-- Barra superior (Header)
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 34)
+Header.BackgroundColor3 = Theme.Sidebar
+Header.BorderSizePixel = 0
+Header.Parent = Main
+addCorner(Header, 10)
+makeDraggable(Main, Header)
+
+-- Tapa las esquinas redondeadas inferiores del header
+local HeaderFlat = Instance.new("Frame")
+HeaderFlat.Size = UDim2.new(1, 0, 0, 10)
+HeaderFlat.Position = UDim2.new(0, 0, 1, -10)
+HeaderFlat.BackgroundColor3 = Theme.Sidebar
+HeaderFlat.BorderSizePixel = 0
+HeaderFlat.Parent = Header
+
+local HeaderLine = Instance.new("Frame")
+HeaderLine.Size = UDim2.new(1, 0, 0, 1)
+HeaderLine.Position = UDim2.new(0, 0, 1, -1)
+HeaderLine.BackgroundColor3 = Theme.Stroke
+HeaderLine.BorderSizePixel = 0
+HeaderLine.Parent = Header
+
+local TitleLbl = Instance.new("TextLabel")
+TitleLbl.BackgroundTransparency = 1
+TitleLbl.Size = UDim2.new(0.6, 0, 1, 0)
+TitleLbl.Position = UDim2.new(0, 12, 0, 0)
+TitleLbl.Font = Enum.Font.GothamBold
+TitleLbl.TextSize = 12
+TitleLbl.TextColor3 = Theme.Text
+TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+TitleLbl.RichText = true
+TitleLbl.Text = 'Christian Priv <font color="#9A9AAE">|</font> <font color="#C9A646">Kronos</font>'
+TitleLbl.Parent = Header
+
+local PingLbl = Instance.new("TextLabel")
+PingLbl.BackgroundTransparency = 1
+PingLbl.Size = UDim2.fromOffset(50, 20)
+PingLbl.Position = UDim2.new(1, -108, 0.5, -10)
+PingLbl.Font = Enum.Font.GothamSemibold
+PingLbl.TextSize = 10
+PingLbl.TextColor3 = Theme.Good
+PingLbl.TextXAlignment = Enum.TextXAlignment.Right
+PingLbl.Text = "-- ms"
+PingLbl.Parent = Header
+
+task.spawn(function()
+	while ScreenGui.Parent do
+		local ok, v = pcall(function() return math.floor(statsService.Network.ServerStatsItem["Data Ping"]:GetValue()) end)
+		if ok and v then PingLbl.Text = tostring(v) .. " ms" end
+		task.wait(1)
+	end
+end)
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.fromOffset(22, 22)
+MinBtn.Position = UDim2.new(1, -50, 0.5, -11)
+MinBtn.BackgroundColor3 = Theme.Control
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 12
+MinBtn.TextColor3 = Theme.Text
+MinBtn.Text = "-"
+MinBtn.Parent = Header
+addCorner(MinBtn, 5)
+MinBtn.MouseButton1Click:Connect(function() setMinimized(true) end)
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.fromOffset(22, 22)
+CloseBtn.Position = UDim2.new(1, -24, 0.5, -11)
+CloseBtn.BackgroundColor3 = Theme.Control
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 10
+CloseBtn.TextColor3 = Theme.SubText
+CloseBtn.Text = "X"
+CloseBtn.Parent = Header
+addCorner(CloseBtn, 5)
+CloseBtn.MouseButton1Click:Connect(function() ScreenGui:Destroy() end)
+
+-- Sidebar izquierda
+local Sidebar = Instance.new("ScrollingFrame")
+Sidebar.Size = UDim2.new(0, 108, 1, -42)
+Sidebar.Position = UDim2.new(0, 6, 0, 38)
+Sidebar.BackgroundColor3 = Theme.Sidebar
+Sidebar.BorderSizePixel = 0
+Sidebar.ScrollBarThickness = 2
+Sidebar.ScrollBarImageColor3 = Theme.Stroke
+Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
+Sidebar.Parent = Main
+addCorner(Sidebar, 7)
+addPadding(Sidebar, 5, 5, 5, 5)
+
+local SideList = Instance.new("UIListLayout")
+SideList.SortOrder = Enum.SortOrder.LayoutOrder
+SideList.Padding = UDim.new(0, 3)
+SideList.Parent = Sidebar
+
+-- Contenedor de páginas
+local Pages = Instance.new("Frame")
+Pages.Size = UDim2.new(1, -124, 1, -42)
+Pages.Position = UDim2.new(0, 118, 0, 38)
+Pages.BackgroundTransparency = 1
+Pages.Parent = Main
+
+-- Sistema de Tabs y Controles (con SortOrder = LayoutOrder estricto!)
+local Tabs = {}
+local tabOrder = 0
+
+local function createTab(name)
+	tabOrder += 1
+	local btn = Instance.new("TextButton")
+	btn.LayoutOrder = tabOrder
+	btn.Size = UDim2.new(1, 0, 0, 26)
+	btn.BackgroundColor3 = Theme.Sidebar
+	btn.BackgroundTransparency = 0.2
+	btn.Font = Enum.Font.GothamSemibold
+	btn.TextSize = 11
+	btn.TextColor3 = Theme.SubText
+	btn.TextXAlignment = Enum.TextXAlignment.Left
+	btn.Text = "  " .. name
+	btn.AutoButtonColor = false
+	btn.Parent = Sidebar
+	addCorner(btn, 5)
+
+	local indicator = Instance.new("Frame")
+	indicator.Size = UDim2.new(0, 3, 0, 14)
+	indicator.Position = UDim2.new(0, 0, 0.5, -7)
+	indicator.BackgroundColor3 = Theme.Gold
+	indicator.BorderSizePixel = 0
+	indicator.Visible = false
+	indicator.Parent = btn
+	addCorner(indicator, 2)
+
+	local page = Instance.new("ScrollingFrame")
+	page.Name = "Page_" .. name
+	page.Size = UDim2.new(1, 0, 1, 0)
+	page.BackgroundTransparency = 1
+	page.BorderSizePixel = 0
+	page.ScrollBarThickness = 3
+	page.ScrollBarImageColor3 = Theme.Stroke
+	page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	page.CanvasSize = UDim2.new(0, 0, 0, 0)
+	page.Visible = false
+	page.Parent = Pages
+
+	local pList = Instance.new("UIListLayout")
+	pList.SortOrder = Enum.SortOrder.LayoutOrder
+	pList.Padding = UDim.new(0, 6)
+	pList.Parent = page
+	addPadding(page, 2, 8, 2, 6)
+
+	local tData = { Name = name, Button = btn, Indicator = indicator, Page = page }
+	table.insert(Tabs, tData)
+
+	local function activate()
+		for _, t in ipairs(Tabs) do
+			local active = (t.Name == name)
+			t.Page.Visible = active
+			t.Indicator.Visible = active
+			t.Button.BackgroundColor3 = active and Theme.Control or Theme.Sidebar
+			t.Button.TextColor3 = active and Theme.Text or Theme.SubText
+		end
+	end
+
+	btn.MouseButton1Click:Connect(activate)
+	if #Tabs == 1 then activate() end
+
+	local TabObj = { Page = page }
+	local secOrder = 0
+
+	function TabObj:Section(title)
+		secOrder += 1
+		local sec = Instance.new("Frame")
+		sec.LayoutOrder = secOrder
+		sec.Size = UDim2.new(1, 0, 0, 0)
+		sec.AutomaticSize = Enum.AutomaticSize.Y
+		sec.BackgroundColor3 = Theme.Card
+		sec.BorderSizePixel = 0
+		sec.Parent = page
+		addCorner(sec, 7)
+		addStroke(sec, Theme.Stroke, 1, 0.35)
+		addPadding(sec, 7, 7, 8, 8)
+
+		local sList = Instance.new("UIListLayout")
+		sList.SortOrder = Enum.SortOrder.LayoutOrder
+		sList.Padding = UDim.new(0, 5)
+		sList.Parent = sec
+
+		-- TÍTULO SIEMPRE ARRIBA (LayoutOrder = 1)
+		local itemOrder = 1
+		local lbl = Instance.new("TextLabel")
+		lbl.LayoutOrder = itemOrder
+		lbl.BackgroundTransparency = 1
+		lbl.Size = UDim2.new(1, 0, 0, 16)
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextSize = 11
+		lbl.TextColor3 = Theme.Gold
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.Text = title or "Section"
+		lbl.Parent = sec
+
+		local SecObj = {}
+
+		function SecObj:Paragraph(cfg)
+			itemOrder += 1
+			local box = Instance.new("Frame")
+			box.LayoutOrder = itemOrder
+			box.Size = UDim2.new(1, 0, 0, 0)
+			box.AutomaticSize = Enum.AutomaticSize.Y
+			box.BackgroundColor3 = Theme.Control
+			box.BorderSizePixel = 0
+			box.Parent = sec
+			addCorner(box, 5)
+			addPadding(box, 6, 6, 8, 8)
+
+			local bl = Instance.new("UIListLayout")
+			bl.SortOrder = Enum.SortOrder.LayoutOrder
+			bl.Padding = UDim.new(0, 2)
+			bl.Parent = box
+
+			local t = Instance.new("TextLabel")
+			t.LayoutOrder = 1
+			t.BackgroundTransparency = 1
+			t.Size = UDim2.new(1, 0, 0, 14)
+			t.Font = Enum.Font.GothamBold
+			t.TextSize = 10
+			t.TextColor3 = Theme.Text
+			t.TextXAlignment = Enum.TextXAlignment.Left
+			t.Text = cfg.Title or ""
+			t.Parent = box
+
+			local d = Instance.new("TextLabel")
+			d.LayoutOrder = 2
+			d.BackgroundTransparency = 1
+			d.Size = UDim2.new(1, 0, 0, 0)
+			d.AutomaticSize = Enum.AutomaticSize.Y
+			d.Font = Enum.Font.Gotham
+			d.TextSize = 10
+			d.TextWrapped = true
+			d.TextColor3 = Theme.SubText
+			d.TextXAlignment = Enum.TextXAlignment.Left
+			d.Text = cfg.Desc or ""
+			d.Parent = box
+
+			local obj = { Desc = d }
+			function obj:SetDesc(txt) d.Text = tostring(txt or "") end
+			return obj
+		end
+
+		function SecObj:Button(cfg)
+			itemOrder += 1
+			local b = Instance.new("TextButton")
+			b.LayoutOrder = itemOrder
+			b.Size = UDim2.new(1, 0, 0, 28)
+			b.BackgroundColor3 = Theme.Control
+			b.Font = Enum.Font.GothamSemibold
+			b.TextSize = 11
+			b.TextColor3 = Theme.Text
+			b.Text = cfg.Title or "Button"
+			b.Parent = sec
+			addCorner(b, 5)
+			addStroke(b, Theme.Stroke, 1, 0.3)
+			b.MouseButton1Click:Connect(function()
+				if cfg.Callback then task.spawn(cfg.Callback) end
+			end)
+			return b
+		end
+
+		function SecObj:Toggle(cfg)
+			itemOrder += 1
+			local state = cfg.Default == true
+			local row = Instance.new("TextButton")
+			row.LayoutOrder = itemOrder
+			row.Size = UDim2.new(1, 0, 0, 28)
+			row.BackgroundColor3 = Theme.Control
+			row.Text = ""
+			row.AutoButtonColor = false
+			row.Parent = sec
+			addCorner(row, 5)
+
+			local tl = Instance.new("TextLabel")
+			tl.BackgroundTransparency = 1
+			tl.Size = UDim2.new(1, -48, 1, 0)
+			tl.Position = UDim2.new(0, 9, 0, 0)
+			tl.Font = Enum.Font.GothamSemibold
+			tl.TextSize = 11
+			tl.TextColor3 = Theme.Text
+			tl.TextXAlignment = Enum.TextXAlignment.Left
+			tl.Text = cfg.Title or "Toggle"
+			tl.Parent = row
+
+			local pill = Instance.new("Frame")
+			pill.Size = UDim2.fromOffset(32, 16)
+			pill.Position = UDim2.new(1, -40, 0.5, -8)
+			pill.BackgroundColor3 = state and Theme.Accent or Color3.fromHex("343442")
+			pill.Parent = row
+			addCorner(pill, 8)
+
+			local knob = Instance.new("Frame")
+			knob.Size = UDim2.fromOffset(12, 12)
+			knob.Position = state and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6)
+			knob.BackgroundColor3 = state and Theme.Gold or Color3.fromHex("CFCFD8")
+			knob.Parent = pill
+			addCorner(knob, 6)
+
+			local function render()
+				tweenService:Create(pill, TweenInfo.new(0.12), {
+					BackgroundColor3 = state and Theme.Accent or Color3.fromHex("343442")
+				}):Play()
+				tweenService:Create(knob, TweenInfo.new(0.12), {
+					Position = state and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6),
+					BackgroundColor3 = state and Theme.Gold or Color3.fromHex("CFCFD8")
+				}):Play()
+			end
+
+			row.MouseButton1Click:Connect(function()
+				state = not state
+				render()
+				if cfg.Callback then task.spawn(cfg.Callback, state) end
+			end)
+			return { Set = function(_, v) state = (v == true); render() end }
+		end
+
+		function SecObj:Input(cfg)
+			itemOrder += 1
+			local holder = Instance.new("Frame")
+			holder.LayoutOrder = itemOrder
+			holder.Size = UDim2.new(1, 0, 0, 42)
+			holder.BackgroundColor3 = Theme.Control
+			holder.Parent = sec
+			addCorner(holder, 5)
+
+			local il = Instance.new("TextLabel")
+			il.BackgroundTransparency = 1
+			il.Size = UDim2.new(1, -14, 0, 14)
+			il.Position = UDim2.new(0, 7, 0, 3)
+			il.Font = Enum.Font.GothamSemibold
+			il.TextSize = 10
+			il.TextColor3 = Theme.SubText
+			il.TextXAlignment = Enum.TextXAlignment.Left
+			il.Text = cfg.Title or "Input"
+			il.Parent = holder
+
+			local box = Instance.new("TextBox")
+			box.Size = UDim2.new(1, -14, 0, 20)
+			box.Position = UDim2.new(0, 7, 0, 18)
+			box.BackgroundColor3 = Theme.Bg
+			box.Font = Enum.Font.Gotham
+			box.TextSize = 10
+			box.TextColor3 = Theme.Text
+			box.ClearTextOnFocus = false
+			box.Text = tostring(cfg.Value or "")
+			box.Parent = holder
+			addCorner(box, 4)
+			addStroke(box, Theme.Stroke, 1, 0.3)
+
+			box.FocusLost:Connect(function()
+				if cfg.Callback then task.spawn(cfg.Callback, box.Text) end
+			end)
+
+			local obj = {}
+			function obj:Set(v) box.Text = tostring(v or "") end
+			function obj:SetValue(v) box.Text = tostring(v or "") end
+			return obj
+		end
+
+		function SecObj:Dropdown(cfg)
+			itemOrder += 1
+			local values = cfg.Values or {}
+			local selected = cfg.Default or ""
+			local open = false
+
+			local wrap = Instance.new("Frame")
+			wrap.LayoutOrder = itemOrder
+			wrap.Size = UDim2.new(1, 0, 0, 28)
+			wrap.AutomaticSize = Enum.AutomaticSize.Y
+			wrap.BackgroundColor3 = Theme.Control
+			wrap.Parent = sec
+			addCorner(wrap, 5)
+
+			local wl = Instance.new("UIListLayout")
+			wl.SortOrder = Enum.SortOrder.LayoutOrder
+			wl.Parent = wrap
+
+			local head = Instance.new("TextButton")
+			head.LayoutOrder = 1
+			head.Size = UDim2.new(1, 0, 0, 28)
+			head.BackgroundTransparency = 1
+			head.Font = Enum.Font.GothamSemibold
+			head.TextSize = 11
+			head.TextColor3 = Theme.Text
+			head.TextXAlignment = Enum.TextXAlignment.Left
+			head.Text = "  " .. (cfg.Title or "Select") .. (selected ~= "" and (": " .. selected) or " ▾")
+			head.Parent = wrap
+
+			local listFrame = Instance.new("ScrollingFrame")
+			listFrame.LayoutOrder = 2
+			listFrame.Size = UDim2.new(1, 0, 0, 96)
+			listFrame.BackgroundColor3 = Theme.Bg
+			listFrame.ScrollBarThickness = 2
+			listFrame.BorderSizePixel = 0
+			listFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+			listFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+			listFrame.Visible = false
+			listFrame.Parent = wrap
+
+			local ll = Instance.new("UIListLayout")
+			ll.SortOrder = Enum.SortOrder.LayoutOrder
+			ll.Padding = UDim.new(0, 2)
+			ll.Parent = listFrame
+
+			local function rebuild(newVals)
+				values = newVals or {}
+				for _, ch in ipairs(listFrame:GetChildren()) do
+					if ch:IsA("TextButton") then ch:Destroy() end
+				end
+				for idx, v in ipairs(values) do
+					local opt = Instance.new("TextButton")
+					opt.LayoutOrder = idx
+					opt.Size = UDim2.new(1, -4, 0, 22)
+					opt.BackgroundColor3 = Theme.ControlHover
+					opt.Font = Enum.Font.Gotham
+					opt.TextSize = 10
+					opt.TextColor3 = Theme.Text
+					opt.Text = tostring(v)
+					opt.Parent = listFrame
+					addCorner(opt, 4)
+					opt.MouseButton1Click:Connect(function()
+						selected = tostring(v)
+						head.Text = "  " .. (cfg.Title or "Select") .. ": " .. selected
+						open = false
+						listFrame.Visible = false
+						if cfg.Callback then task.spawn(cfg.Callback, v) end
+					end)
+				end
+			end
+
+			rebuild(values)
+			head.MouseButton1Click:Connect(function()
+				open = not open
+				listFrame.Visible = open
+			end)
+
+			local obj = {}
+			function obj:Refresh(nv) rebuild(nv) end
+			function obj:SetValues(nv) rebuild(nv) end
+			return obj
+		end
+
+		function SecObj:Slider(cfg)
+			itemOrder += 1
+			local minV = cfg.Value and cfg.Value.Min or 0
+			local maxV = cfg.Value and cfg.Value.Max or 100
+			local step = cfg.Step or 1
+			local current = cfg.Value and cfg.Value.Default or minV
+
+			local holder = Instance.new("Frame")
+			holder.LayoutOrder = itemOrder
+			holder.Size = UDim2.new(1, 0, 0, 38)
+			holder.BackgroundColor3 = Theme.Control
+			holder.Parent = sec
+			addCorner(holder, 5)
+
+			local lbl = Instance.new("TextLabel")
+			lbl.BackgroundTransparency = 1
+			lbl.Size = UDim2.new(1, -14, 0, 14)
+			lbl.Position = UDim2.new(0, 7, 0, 4)
+			lbl.Font = Enum.Font.GothamSemibold
+			lbl.TextSize = 10
+			lbl.TextColor3 = Theme.Text
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.Text = (cfg.Title or "Slider") .. ": " .. tostring(current)
+			lbl.Parent = holder
+
+			local bar = Instance.new("Frame")
+			bar.Size = UDim2.new(1, -14, 0, 6)
+			bar.Position = UDim2.new(0, 7, 0, 24)
+			bar.BackgroundColor3 = Theme.Bg
+			bar.Parent = holder
+			addCorner(bar, 3)
+
+			local fill = Instance.new("Frame")
+			fill.Size = UDim2.new(math.clamp((current - minV) / (maxV - minV), 0, 1), 0, 1, 0)
+			fill.BackgroundColor3 = Theme.Gold
+			fill.Parent = bar
+			addCorner(fill, 3)
+
+			local sliding = false
+			local function updateFromX(x)
+				local rel = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+				local raw = minV + (maxV - minV) * rel
+				current = math.floor(raw / step + 0.5) * step
+				fill.Size = UDim2.new(math.clamp((current - minV) / (maxV - minV), 0, 1), 0, 1, 0)
+				lbl.Text = (cfg.Title or "Slider") .. ": " .. string.format("%.3f", current):gsub("%.?0+$", "")
+				if cfg.Callback then task.spawn(cfg.Callback, current) end
+			end
+
+			bar.InputBegan:Connect(function(inp)
+				if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+					sliding = true
+					updateFromX(inp.Position.X)
+				end
+			end)
+			userInputService.InputEnded:Connect(function(inp)
+				if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+					sliding = false
+				end
+			end)
+			userInputService.InputChanged:Connect(function(inp)
+				if sliding and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+					updateFromX(inp.Position.X)
+				end
+			end)
+		end
+
+		return SecObj
+	end
+
+	return TabObj
+end
+
+-- ==========================================
+-- LÓGICA Y UTILIDADES
+-- ==========================================
+getgenv().ShowHealthBars = true
+
+local function updatePara(p, text)
+	if p and type(p.SetDesc) == "function" then
+		pcall(function() p:SetDesc(tostring(text)) end)
+	end
+end
+
+local function formatNum(p1)
+	local n = tonumber(p1) or 0
+	for _, v in ipairs({ { "Qi", 1e18 }, { "Qa", 1e15 }, { "T", 1e12 }, { "B", 1e9 }, { "M", 1e6 }, { "K", 1e3 } }) do
+		if math.abs(n) >= v[2] then return string.format("%.2f%s", n / v[2], v[1]) end
+	end
+	return tostring(math.floor(n))
+end
+
+local function fmtRate(r)
+	return "Hora: " .. formatNum(r * 3600) .. " | Día: " .. formatNum(r * 86400) .. "\nSemana: " .. formatNum(r * 604800) .. " | Mes: " .. formatNum(r * 2592000)
+end
+
+local function formatDuration(elapsed)
+	local t = math.max(0, math.floor(elapsed or 0))
+	return string.format("%dd %dh %dm %ds", math.floor(t / 86400), math.floor((t % 86400) / 3600), math.floor((t % 3600) / 60), t % 60)
+end
+
+local function getStats()
+	local ls = localPlayer:FindFirstChild("leaderstats")
+	local s = ls and ls:FindFirstChild("Strength")
+	local r = ls and ls:FindFirstChild("Rebirths")
+	local d = (ls and ls:FindFirstChild("Durability")) or localPlayer:FindFirstChild("Durability")
+	return { Str = (s and tonumber(s.Value)) or 0, Dur = (d and tonumber(d.Value)) or 0, Reb = (r and tonumber(r.Value)) or 0 }
+end
+
+local function pressKeyE(prompt)
+	if prompt and prompt.Parent then pcall(function() if type(prompt.InputHoldBegin) == "function" then prompt:InputHoldBegin() end end) end
+	pcall(function()
+		virtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+		task.wait(0.12)
+		virtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+	end)
+	if prompt and prompt.Parent then pcall(function() if type(prompt.InputHoldEnd) == "function" then prompt:InputHoldEnd() end end) end
+end
+
+-- ClaimCalendar
+local ClaimCalendar = { Enabled = false }
+do
+	local rEvents = RS:FindFirstChild("rEvents") or RS:WaitForChild("rEvents", 5)
+	local adventRemote = rEvents and rEvents:FindFirstChild("adventCalendarRemote")
+	local worker = nil
+	function ClaimCalendar.RunOnce()
+		if not (adventRemote and adventRemote:IsA("RemoteEvent")) then return end
+		for day = 5, 25 do
+			pcall(function() adventRemote:FireServer(day) task.wait(0.05) adventRemote:FireServer("Claim", day) end)
+			task.wait(0.25)
+		end
+	end
+	function ClaimCalendar.SetEnabled(st)
+		ClaimCalendar.Enabled = st == true
+		if ClaimCalendar.Enabled and not worker then
+			worker = task.spawn(function()
+				while ClaimCalendar.Enabled do
+					pcall(ClaimCalendar.RunOnce)
+					local el = 0
+					while ClaimCalendar.Enabled and el < 10 do el += task.wait(0.25) end
+				end
+				worker = nil
+			end)
+		end
+	end
+end
+
+-- ClaimQuests
+local ClaimQuests = { Enabled = false }
+do
+	local questsEvent = RS:WaitForChild("rEvents"):WaitForChild("questsEvent")
+	local okG, GlobalFunctions = pcall(function()
+		return require(RS:WaitForChild("shared"):WaitForChild("modules"):WaitForChild("GlobalFunctions"))
+	end)
+	local worker = nil
+	function ClaimQuests.RunOnce(forceRun)
+		local qf = localPlayer:FindFirstChild("Quests")
+		if qf then
+			for _, obj in ipairs(qf:GetDescendants()) do
+				if not forceRun and not ClaimQuests.Enabled then break end
+				if obj:IsA("ValueBase") or obj:IsA("Folder") or obj:IsA("Configuration") then
+					local ready = false
+					if okG and GlobalFunctions and type(GlobalFunctions.checkForCompleteQuest) == "function" then
+						local ok, c = pcall(GlobalFunctions.checkForCompleteQuest, obj)
+						ready = ok and c == true
+					end
+					if ready then
+						pcall(function() questsEvent:FireServer("collectQuest", obj) end)
+						task.wait(0.2)
+					end
+				end
+			end
+		end
+	end
+	function ClaimQuests.SetEnabled(st)
+		ClaimQuests.Enabled = st == true
+		if ClaimQuests.Enabled and not worker then
+			worker = task.spawn(function()
+				while ClaimQuests.Enabled do
+					pcall(function() ClaimQuests.RunOnce(false) end)
+					local el = 0
+					while ClaimQuests.Enabled and el < 2 do el += task.wait(0.25) end
+				end
+				worker = nil
+			end)
+		end
+	end
+end
+
+-- Barras de vida Billboard
+task.spawn(function()
+	repeat task.wait() until game:IsLoaded()
+	task.wait(1)
+	local function makeHP(hum, char)
+		if not char:FindFirstChild("Head") then return end
+		local old = char.Head:FindFirstChild("HP_BILLBOARD")
+		if old then old:Destroy() end
+		local bb = Instance.new("BillboardGui", char.Head)
+		bb.Name = "HP_BILLBOARD"
+		bb.Size = UDim2.new(6, 0, 1.3, 0)
+		bb.StudsOffset = Vector3.new(0, 3.8, 0)
+		bb.AlwaysOnTop = true
+		bb.MaxDistance = 200
+		local f = Instance.new("Frame", bb)
+		f.BackgroundColor3 = Theme.Bg
+		f.BackgroundTransparency = 0.25
+		f.Size = UDim2.new(1, 0, 1, 0)
+		addCorner(f, 5)
+		addStroke(f, Theme.Gold, 1, 0.35)
+		local fill = Instance.new("Frame", f)
+		fill.BackgroundColor3 = Theme.Accent
+		fill.Size = UDim2.new(1, 0, 1, 0)
+		addCorner(fill, 5)
+		local txt = Instance.new("TextLabel", f)
+		txt.BackgroundTransparency = 1
+		txt.Size = UDim2.new(1, 0, 1, 0)
+		txt.TextColor3 = Theme.Text
+		txt.Font = Enum.Font.GothamBold
+		txt.TextSize = 14
+		txt.ZIndex = 2
+		local function upd()
+			if hum and hum.Parent then
+				fill.Size = UDim2.new(math.clamp(hum.Health / math.max(1, hum.MaxHealth), 0, 1), 0, 1, 0)
+				txt.Text = formatNum(hum.Health) .. " / " .. formatNum(hum.MaxHealth)
+			end
+		end
+		hum.HealthChanged:Connect(upd)
+		upd()
+		task.spawn(function()
+			while bb and bb.Parent do
+				bb.Enabled = getgenv().ShowHealthBars
+				task.wait(0.5)
+			end
+		end)
+	end
+	for _, p in ipairs(players:GetPlayers()) do
+		if p.Character and p.Character:FindFirstChildOfClass("Humanoid") then makeHP(p.Character:FindFirstChildOfClass("Humanoid"), p.Character) end
+		p.CharacterAdded:Connect(function(c) local h = c:WaitForChild("Humanoid", 5) if h then makeHP(h, c) end end)
+	end
+	players.PlayerAdded:Connect(function(p)
+		p.CharacterAdded:Connect(function(c) local h = c:WaitForChild("Humanoid", 5) if h then makeHP(h, c) end end)
+	end)
+end)
+
+-- ==========================================
+-- PESTAÑAS
+-- ==========================================
+
+-- 1. HOME
+local homeTab = createTab("Home")
+local homePSec = homeTab:Section("Jugador")
+homePSec:Paragraph({
+	Title = "Información",
+	Desc = "Display: " .. tostring(localPlayer.DisplayName) .. "\nUsuario: " .. tostring(localPlayer.Name) .. "\nUser ID: " .. tostring(localPlayer.UserId) .. "\nAntigüedad: " .. tostring(localPlayer.AccountAge) .. " días",
+})
+homePSec:Button({
+	Title = "Copiar User ID",
+	Callback = function()
+		local idText = tostring(localPlayer.UserId)
+		local copied = (type(setclipboard) == "function" and pcall(setclipboard, idText)) or (type(toclipboard) == "function" and pcall(toclipboard, idText))
+		Notify({ Title = "Home", Content = copied and ("Copiado: " .. idText) or ("ID: " .. idText), Duration = 2.5 })
+	end,
+})
+local homeGSec = homeTab:Section("Juego")
+homeGSec:Paragraph({ Title = "Muscle Legends", Desc = "Place ID: " .. tostring(game.PlaceId) .. "\nGame ID: " .. tostring(game.GameId) })
+
+-- 2. SPEED FARM
+local speedTab = createTab("Speed Farm")
+local speedSec = speedTab:Section("Farm")
+local farmStatsLbl = speedSec:Paragraph({ Title = "Estadísticas en vivo", Desc = "Cargando..." })
+local repSpeedVal = 55
+speedSec:Input({
+	Title = "Velocidad de Reps",
+	Value = "55",
+	Callback = function(v)
+		local n = tonumber(tostring(v or ""):gsub(",", "."))
+		if n and n > 0 then repSpeedVal = n end
+	end,
+})
+speedSec:Toggle({ Title = "Fast Rep", Default = false, Callback = function(st) getgenv()._AutoRepFarmEnabled = st end })
+local autoEquipW = false
+speedSec:Toggle({
+	Title = "Auto Equip Weight",
+	Default = false,
+	Callback = function(st)
+		autoEquipW = st
+		if st then
+			task.spawn(function()
+				while autoEquipW do
+					local char, bp = localPlayer.Character, localPlayer:FindFirstChild("Backpack")
+					if char and bp then
+						for _, t in ipairs(bp:GetChildren()) do
+							if t:IsA("Tool") and string.find(string.lower(t.Name), "weight") then t.Parent = char end
+						end
+					end
+					task.wait(1)
+				end
+			end)
+		end
+	end,
+})
+local autoEgg = false
+speedSec:Toggle({ Title = "Auto Egg 30Min", Default = false, Callback = function(st) autoEgg = st end })
+local selSquat = "Industrial Squat"
+speedSec:Dropdown({
+	Title = "Seleccionar Squat",
+	Values = { "Industrial Squat", "Jungle Squat", "Zero Degrees Squat 1", "Zero Degrees Squat 2" },
+	Default = "Industrial Squat",
+	Callback = function(v) selSquat = v end,
+})
+speedSec:Button({
+	Title = "Usar Squat Seleccionado",
+	Callback = function()
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if not hrp then return end
+		if selSquat == "Industrial Squat" then hrp.CFrame = CFrame.new(-5217.11523, 61.0028, 5418.07715)
+		elseif selSquat == "Jungle Squat" then hrp.CFrame = CFrame.new(-8371.4336, 6.7981, 2858.8853)
+		elseif selSquat == "Zero Degrees Squat 1" then hrp.CFrame = CFrame.new(-5304.29443, 43.5012, 11121.3379)
+		elseif selSquat == "Zero Degrees Squat 2" then hrp.CFrame = CFrame.new(-5099.27734, 43.5012, 11096.1963) end
+		task.wait(0.2)
+		pressKeyE(nil)
+	end,
+})
+
+task.spawn(function()
+	local flag = false
+	while true do
+		if getgenv()._AutoRepFarmEnabled then
+			local ok, ping = pcall(function() return statsService.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+			local p = ok and ping or 999
+			if p > 5000 then flag = true elseif p <= 300 then flag = false end
+			if not flag and localPlayer:FindFirstChild("muscleEvent") then
+				for _ = 1, repSpeedVal do
+					if not getgenv()._AutoRepFarmEnabled then break end
+					localPlayer.muscleEvent:FireServer("rep")
+				end
+			end
+		end
+		task.wait(0.05)
+	end
+end)
+
+task.spawn(function()
+	while true do
+		if autoEgg then
+			pcall(function()
+				local bp, char, ev = localPlayer:FindFirstChild("Backpack"), localPlayer.Character, localPlayer:FindFirstChild("muscleEvent")
+				if bp and char and ev then
+					local egg = bp:FindFirstChild("Protein Egg") or char:FindFirstChild("Protein Egg")
+					if egg then if egg.Parent ~= char then egg.Parent = char end ev:FireServer("proteinEgg", egg) end
+				end
+			end)
+			task.wait(1800)
+		else
+			task.wait(1)
+		end
+	end
+end)
+
+task.spawn(function()
+	local init = getStats()
+	local t0, lastT, lastS, lastD = tick(), tick(), init.Str, init.Dur
+	local sps, dps = 0, 0
+	while ScreenGui.Parent do
+		local now, st = tick(), getStats()
+		if now - lastT >= 5 then
+			sps = (st.Str - lastS) / (now - lastT)
+			dps = (st.Dur - lastD) / (now - lastT)
+			lastT, lastS, lastD = now, st.Str, st.Dur
+		end
+		updatePara(farmStatsLbl, "Tiempo: " .. formatDuration(now - t0) .. "\nFuerza: " .. formatNum(st.Str) .. " (+" .. formatNum(st.Str - init.Str) .. ")\n" .. fmtRate(sps) .. "\nDurabilidad: " .. formatNum(st.Dur) .. " (+" .. formatNum(st.Dur - init.Dur) .. ")\n" .. fmtRate(dps))
+		task.wait(1)
+	end
+end)
+
+local toolsSec = speedTab:Section("Tools")
+local selTools, autoTools, fastTools, toolsTask = {}, false, false, nil
+local function findTool(label)
+	local kw = (label == "Pesa" and { "weight" }) or (label == "Puño" and { "punch" }) or (label == "Abdominales" and { "situps", "situp", "ab" }) or { "pushups", "pushup", "push" }
+	for _, c in ipairs({ localPlayer.Character, localPlayer:FindFirstChild("Backpack") }) do
+		if c then
+			for _, it in ipairs(c:GetChildren()) do
+				if it:IsA("Tool") then
+					local ln = string.lower(it.Name)
+					for _, k in ipairs(kw) do if string.find(ln, k) then return it end end
+				end
+			end
+		end
+	end
+end
+local function startTools()
+	if toolsTask then task.cancel(toolsTask) end
+	toolsTask = task.spawn(function()
+		while autoTools or fastTools do
+			pcall(function()
+				local char = localPlayer.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local ev = localPlayer:FindFirstChild("muscleEvent") or localPlayer:FindFirstChild("MuscleEvent")
+				local burst = fastTools and 6 or 1
+				for _, lbl in ipairs(selTools) do
+					local t = findTool(lbl)
+					if t and char and hum and hum.Health > 0 then
+						if t.Parent ~= char then hum:EquipTool(t) end
+						if t:FindFirstChild("attackTime") then t.attackTime.Value = 0 end
+						for _ = 1, burst do pcall(function() t:Activate() end) end
+					end
+					if lbl == "Puño" and ev then
+						for _ = 1, burst do pcall(function() ev:FireServer("punch", "leftHand") ev:FireServer("punch", "rightHand") end) end
+					elseif ev then
+						for _ = 1, burst do pcall(function() ev:FireServer("rep") end) end
+					end
+				end
+			end)
+			task.wait(fastTools and 0.01 or 0.1)
+		end
+	end)
+end
+toolsSec:Dropdown({
+	Title = "Seleccionar Tools",
+	Values = { "Pesa", "Puño", "Abdominales", "Flexiones" },
+	Default = "",
+	Callback = function(v)
+		if type(v) == "string" and v ~= "" and not table.find(selTools, v) then table.insert(selTools, v) end
+	end,
+})
+toolsSec:Toggle({ Title = "Ejecutar Tools", Default = false, Callback = function(st) autoTools = st if st then startTools() elseif not fastTools and toolsTask then task.cancel(toolsTask) toolsTask = nil end end })
+toolsSec:Toggle({ Title = "Fast Tools", Default = false, Callback = function(st) fastTools = st if st then startTools() elseif not autoTools and toolsTask then task.cancel(toolsTask) toolsTask = nil end end })
+toolsSec:Button({ Title = "Limpiar Tools", Callback = function() table.clear(selTools) Notify({ Title = "Tools", Content = "Selección limpiada", Duration = 2 }) end })
+
+-- 3. REBIRTHS
+local rebTab = createTab("Rebirths")
+local rebSec = rebTab:Section("Modos de Rebirth")
+local bestPets = { "Celestial Christmas Dragon", "Glacial Krampus", "Frostfire Reindeer", "Gingerbread Titan", "Winter Seraph", "Chainfang Wyvern", "Peppermint Griffin", "Glacier Wyrm", "Frosted Cookie Fox", "Swift Samurai", "Omega Overlord", "Mythic Boss Pet", "Legendary Boss Pet", "Rainbow Boss Pet", "Zeus Spark", "Epic Boss Pet" }
+local eclipsePets = { "Tribal Overlord", "Titanium Hydra", "Eclipse Devourer" }
+local repRebirthPets = { "Frosted Cookie Fox", "Mythic Boss Pet", "Inferno Drake", "Omega Emperor", "Spooky Cauldron", "Prism Exchange Hydra" }
+local function getReqStr() return math.floor(5000 + 2500 * getStats().Reb) end
+local function unequipAll()
+	local pf = localPlayer:FindFirstChild("petsFolder")
+	if not pf then return end
+	for _, f in pairs(pf:GetChildren()) do
+		if f:IsA("Folder") then
+			for _, pet in pairs(f:GetChildren()) do replicatedStorage.rEvents.equipPetEvent:FireServer("unequipPet", pet) end
+		end
+	end
+	task.wait(0.1)
+end
+local function equipList(list, limit)
+	local pf = localPlayer:FindFirstChild("petsFolder")
+	if not pf then return end
+	local eq, cnt = {}, 0
+	for _, name in ipairs(list) do
+		local tl = string.lower(name)
+		for _, f in pairs(pf:GetChildren()) do
+			local items = f:IsA("Folder") and f:GetChildren() or { f }
+			for _, pet in pairs(items) do
+				if not eq[pet] and string.find(string.lower(pet.Name), tl, 1, true) then
+					replicatedStorage.rEvents.equipPetEvent:FireServer("equipPet", pet)
+					eq[pet] = true
+					cnt += 1
+					if cnt >= limit then return end
+				end
+			end
+		end
+	end
+end
+local rebStatsLbl = rebSec:Paragraph({ Title = "Progreso", Desc = "Calculando..." })
+rebSec:Toggle({ Title = "Rebirths Packs", Default = false, Callback = function(st) getgenv().AutoFarming = st end })
+rebSec:Toggle({ Title = "Rebirth Rep Pets", Default = false, Callback = function(st) getgenv().AutoFarmingRepPets = st end })
+rebSec:Toggle({ Title = "Rebirth Normal", Default = false, Callback = function(st) getgenv().AutoFarmingNormal = st end })
+local selLift = "Industrial Lift"
+rebSec:Dropdown({
+	Title = "Seleccionar Lift",
+	Values = { "Industrial Lift", "Zero Degrees Bar Lift 1", "Jungle Lift" },
+	Default = "Industrial Lift",
+	Callback = function(v) selLift = v end,
+})
+rebSec:Button({
+	Title = "Usar Lift Seleccionado",
+	Callback = function()
+		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if not hrp then return end
+		if selLift == "Industrial Lift" then hrp.CFrame = CFrame.new(-5492.70068, 61.0028, 4643.64258)
+		elseif selLift == "Zero Degrees Bar Lift 1" then hrp.CFrame = CFrame.new(-5374.86719, 43.5012, 10321.7617)
+		elseif selLift == "Jungle Lift" then hrp.CFrame = CFrame.new(-8652.8672, 29.2667, 2089.2617) end
+		task.wait(0.2)
+		pressKeyE(nil)
+	end,
+})
+
+task.spawn(function()
+	local r0, t0 = getStats().Reb, tick()
+	while ScreenGui.Parent do
+		local st, req = getStats(), getReqStr()
+		local miss = math.max(0, req - st.Str)
+		updatePara(rebStatsLbl, "Tiempo: " .. formatDuration(tick() - t0) .. "\nRebirths: " .. formatNum(st.Reb) .. " (+" .. formatNum(st.Reb - r0) .. ")\nRequerido: " .. formatNum(req) .. (miss > 0 and (" | Falta: " .. formatNum(miss)) or " | Listo"))
+		task.wait(1)
+	end
+end)
+
+task.spawn(function()
+	while true do
+		if getgenv().AutoFarming or getgenv().AutoFarmingRepPets or getgenv().AutoFarmingNormal then
+			pcall(function()
+				local isPacks, isRep = getgenv().AutoFarming, getgenv().AutoFarmingRepPets
+				if isPacks or isRep then unequipAll() equipList(isPacks and bestPets or repRebirthPets, 13) end
+				while getgenv().AutoFarming or getgenv().AutoFarmingRepPets or getgenv().AutoFarmingNormal do
+					local req = getReqStr()
+					while getStats().Str < req and (getgenv().AutoFarming or getgenv().AutoFarmingRepPets or getgenv().AutoFarmingNormal) do
+						if localPlayer:FindFirstChild("muscleEvent") then
+							for _ = 1, 31 do localPlayer.muscleEvent:FireServer("rep") end
+						end
+						task.wait()
+					end
+					if not (getgenv().AutoFarming or getgenv().AutoFarmingRepPets or getgenv().AutoFarmingNormal) then break end
+					if isPacks or isRep then unequipAll() equipList(eclipsePets, 13) end
+					local cr = getStats().Reb
+					repeat
+						replicatedStorage.rEvents.rebirthRemote:InvokeServer("rebirthRequest")
+						task.wait(0.2)
+					until getStats().Reb > cr or not (getgenv().AutoFarming or getgenv().AutoFarmingRepPets or getgenv().AutoFarmingNormal)
+					if isPacks or isRep then unequipAll() equipList(isPacks and bestPets or repRebirthPets, 13) end
+				end
+			end)
+		end
+		task.wait(0.5)
+	end
+end)
+
+-- 4. STATS
+local statsTab = createTab("Stats")
+local statsSec = statsTab:Section("Estadísticas de Jugador")
+local targetUser = ""
+local function getPlayerList()
+	local l = {}
+	for _, p in ipairs(players:GetPlayers()) do table.insert(l, p.DisplayName .. " | " .. p.Name) end
+	return l
+end
+local pDD = statsSec:Dropdown({
+	Title = "Elegir jugador",
+	Values = getPlayerList(),
+	Default = "",
+	Callback = function(t) if type(t) == "string" then targetUser = t:match("|%s*(.+)$") or t end end,
+})
+statsSec:Button({ Title = "Actualizar lista", Callback = function() pDD:Refresh(getPlayerList()) end })
+local pStatsLbl = statsSec:Paragraph({ Title = "Datos", Desc = "Selecciona un jugador" })
+task.spawn(function()
+	while ScreenGui.Parent do
+		local tp = (targetUser ~= "" and players:FindFirstChild(targetUser)) or nil
+		if tp then
+			local ls = tp:FindFirstChild("leaderstats")
+			local sV = ls and ls:FindFirstChild("Strength") and ls.Strength.Value or 0
+			local rV = ls and ls:FindFirstChild("Rebirths") and ls.Rebirths.Value or 0
+			local dV = (tp:FindFirstChild("Durability") and tp.Durability.Value) or (ls and ls:FindFirstChild("Durability") and ls.Durability.Value) or 0
+			local gV = tp:FindFirstChild("Gems") and tp.Gems.Value or 0
+			local kV = ls and ls:FindFirstChild("Kills") and ls.Kills.Value or 0
+			updatePara(pStatsLbl, "Strength: " .. formatNum(sV) .. "\nDurability: " .. formatNum(dV) .. "\nRebirths: " .. formatNum(rV) .. "\nGems: " .. formatNum(gV) .. "\nKills: " .. formatNum(kV))
+		end
+		task.wait(0.4)
+	end
+end)
+
+-- 5. PETS
+local petsTab = createTab("Pets")
+local petsSec = petsTab:Section("Cristales")
+local selCrystal = ""
+petsSec:Dropdown({
+	Title = "Seleccionar Cristal",
+	Values = { "Blue Crystal", "Green Crystal", "Frost Crystal", "Mythical Crystal", "Inferno Crystal", "Legends Crystal", "Muscle Elite Crystal", "Galaxy Oracle Crystal", "Jungle Crystal", "Zero Degrees Crystal", "Industrial Crystal" },
+	Default = "",
+	Callback = function(v) selCrystal = v end,
+})
+petsSec:Toggle({
+	Title = "Auto Open Crystal",
+	Default = false,
+	Callback = function(b)
+		_G.AutoOpenCrystal = b
+		if b then
+			task.spawn(function()
+				while _G.AutoOpenCrystal and selCrystal ~= "" do
+					pcall(function()
+						local r = RS:FindFirstChild("rEvents") and RS.rEvents:FindFirstChild("openCrystalRemote")
+						if r then r:InvokeServer("openCrystal", selCrystal) end
+					end)
+					task.wait(0.3)
+				end
+			end)
+		end
+	end,
+})
+
+-- 6. BOSSES
+local bossesTab = createTab("Bosses")
+local bossSec = bossesTab:Section("Automatización de Boss")
+local BossState = { Active = false, Current = "None", Filter = "" }
+local bossLbl = bossSec:Paragraph({ Title = "Boss actual", Desc = "None" })
+local bossIn = bossSec:Input({ Title = "Nombre del Boss", Value = "", Callback = function(t) BossState.Filter = tostring(t or ""):gsub("^%s+", ""):gsub("%s+$", "") end })
+bossSec:Button({ Title = "Limpiar filtro", Callback = function() BossState.Filter = "" bossIn:Set("") end })
+bossSec:Toggle({
+	Title = "Boss Active",
+	Default = false,
+	Callback = function(v)
+		BossState.Active = v
+		if v then
+			task.spawn(function()
+				while BossState.Active do
+					pcall(function()
+						local char = localPlayer.Character
+						local hrp = char and char:FindFirstChild("HumanoidRootPart")
+						local hum = char and char:FindFirstChildOfClass("Humanoid")
+						local target = nil
+						for _, m in ipairs(game:GetService("CollectionService"):GetTagged("BossEventBoss")) do
+							if m:IsA("Model") and m ~= char then
+								local q = string.lower(BossState.Filter)
+								if q == "" or string.find(string.lower(m.Name), q, 1, true) then target = m break end
+							end
+						end
+						if target and hrp and hum and hum.Health > 0 then
+							BossState.Current = target.Name
+							local cf, sz = target:GetBoundingBox()
+							local pos = cf.Position + Vector3.new(0, sz.Y * 0.5 + 5, 0)
+							hrp.CFrame = CFrame.lookAt(pos, pos - Vector3.new(0, 1, 0))
+							local ev = localPlayer:FindFirstChild("muscleEvent")
+							if ev then ev:FireServer("punch", "leftHand") ev:FireServer("punch", "rightHand") end
+						else
+							BossState.Current = "Esperando..."
+						end
+					end)
+					task.wait(0.05)
+				end
+				BossState.Current = "None"
+			end)
+		end
+	end,
+})
+task.spawn(function()
+	while ScreenGui.Parent do
+		updatePara(bossLbl, BossState.Current)
+		task.wait(0.4)
+	end
+end)
+
+-- 7. BRAWL
+local brawlTab = createTab("Brawl")
+local brawlSec = brawlTab:Section("Controles")
+getgenv().AutoJoinBrawl = false
+getgenv().AutoBrawlKill = false
+brawlSec:Toggle({ Title = "Join Brawl", Default = false, Callback = function(s) getgenv().AutoJoinBrawl = s end })
+brawlSec:Toggle({ Title = "Win Brawl", Default = false, Callback = function(s) getgenv().AutoBrawlKill = s end })
+
+-- 8. TRADE
+local tradeTab = createTab("Trade")
+local tradeSec = tradeTab:Section("ArmWrestle Auto Perfect")
+local autoPerfect, usePingComp, tol, duelConn = false, true, 0.025, nil
+tradeSec:Toggle({
+	Title = "Auto Perfect (+2 Power)",
+	Default = false,
+	Callback = function(st)
+		autoPerfect = st
+		if duelConn then duelConn:Disconnect() duelConn = nil end
+		if st then
+			duelConn = runService.RenderStepped:Connect(function()
+				if not autoPerfect then return end
+				local pd = PlayerGui:FindFirstChild("PlazaDuel")
+				if not (pd and pd.Enabled) then return end
+				local aw = pd:FindFirstChild("Viewport") and pd.Viewport:FindFirstChild("Match") and pd.Viewport.Match:FindFirstChild("Content") and pd.Viewport.Match.Content:FindFirstChild("ArmWrestle")
+				if not (aw and aw.Visible) then return end
+				local tr = aw:FindFirstChild("Meter") and aw.Meter:FindFirstChild("Track")
+				local ptr, pft, btn = tr and tr:FindFirstChild("Pointer"), tr and tr:FindFirstChild("Perfect"), aw:FindFirstChild("Press")
+				if not (ptr and pft and btn and btn.Interactable) then return end
+				local center = pft.Position.X.Scale + pft.Size.X.Scale * 0.5
+				local lead = 0
+				if usePingComp then
+					local ok, ms = pcall(function() return statsService.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+					if ok and ms then lead = math.clamp(ms / 1000, 0, 0.25) * 1.1 end
+				end
+				if math.abs(ptr.Position.X.Scale - center) <= math.min(pft.Size.X.Scale * 0.45, tol) + lead then
+					if typeof(firesignal) == "function" then
+						pcall(firesignal, btn.Activated)
+						pcall(firesignal, btn.MouseButton1Click)
+					end
+				end
+			end)
+		end
+	end,
+})
+tradeSec:Toggle({ Title = "Compensar Ping", Default = true, Callback = function(s) usePingComp = s end })
+tradeSec:Slider({ Title = "Tolerancia", Step = 0.005, Value = { Min = 0.005, Max = 0.05, Default = tol }, Callback = function(v) tol = tonumber(v) or tol end })
+
+-- 9. EMOTES
+local emotesTab = createTab("Emotes")
+local emotesSec = emotesTab:Section("Menú")
+emotesSec:Button({
+	Title = "Abrir Menú de Emotes",
+	Callback = function()
+		pcall(function()
+			loadstring(game:HttpGet("https://raw.githubusercontent.com/rb0644162-cmd/Private-Chris/refs/heads/main/emotes"))()
+			Notify({ Title = "Emotes", Content = "Abierto", Duration = 2.5 })
+		end)
+	end,
+})
+
+-- 10. EXTRAS
+local extrasTab = createTab("Extras")
+local exSec = extrasTab:Section("Utilidades")
+exSec:Toggle({ Title = "Mostrar Barra de Vida", Default = true, Callback = function(s) getgenv().ShowHealthBars = s end })
+exSec:Toggle({
+	Title = "Spin Fortune Wheel",
+	Default = false,
+	Callback = function(s)
+		_G.AutoSpinWheel = s
+		if s then
+			task.spawn(function()
+				while _G.AutoSpinWheel and task.wait(0.1) do
+					pcall(function()
+						replicatedStorage.rEvents.openFortuneWheelRemote:InvokeServer("openFortuneWheel", replicatedStorage.shared.catalogs.fortuneWheelChances["Fortune Wheel"])
+					end)
+				end
+			end)
+		end
+	end,
+})
+local antiAfk = false
+exSec:Toggle({
+	Title = "Anti AFK",
+	Default = false,
+	Callback = function(s)
+		antiAfk = s
+		if s then
+			getgenv().AntiAfkConn = localPlayer.Idled:Connect(function()
+				if antiAfk then pcall(function() virtualUser:CaptureController() virtualUser:ClickButton2(Vector2.new()) end) end
+			end)
+			Notify({ Title = "Anti AFK", Content = "Activado", Duration = 2.5 })
+		elseif getgenv().AntiAfkConn then
+			getgenv().AntiAfkConn:Disconnect()
+			getgenv().AntiAfkConn = nil
+		end
+	end,
+})
+exSec:Toggle({ Title = "Auto Claim Advent Calendar", Default = false, Callback = function(s) ClaimCalendar.SetEnabled(s) end })
+exSec:Toggle({ Title = "Auto Claim Quests", Default = false, Callback = function(s) ClaimQuests.SetEnabled(s) end })
+exSec:Button({ Title = "Claim Quests Now", Callback = function() task.spawn(function() ClaimQuests.RunOnce(true) end) end })
+local infJump = false
+exSec:Toggle({ Title = "Infinite Jump", Default = false, Callback = function(s) infJump = s end })
+userInputService.JumpRequest:Connect(function()
+	if infJump and localPlayer.Character then
+		local h = localPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if h and h.Health > 0 then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+	end
+end)
+exSec:Button({
+	Title = "Anti Lag",
+	Callback = function()
+		for _, o in pairs(game:GetDescendants()) do
+			if o:IsA("ParticleEmitter") or o:IsA("Smoke") or o:IsA("Fire") or o:IsA("Sparkles") then o.Enabled = false
+			elseif o:IsA("Decal") or o:IsA("Texture") then o.Transparency = 1 end
+		end
+		lighting.GlobalShadows = false
+		lighting.FogEnd = 9e9
+		settings().Rendering.QualityLevel = 1
+		Notify({ Title = "Anti Lag", Content = "Activado", Duration = 2.5 })
+	end,
+})
