@@ -1190,9 +1190,9 @@ toolsSec:Button({ Title = "Limpiar Tools", Callback = function() table.clear(sel
 -- 3. REBIRTHS
 local rebTab = createTab("Rebirths")
 local rebSec = rebTab:Section("Modos de Rebirth")
-local bestPets = { "Celestial Christmas Dragon", "Glacial Krampus", "Frostfire Reindeer", "Gingerbread Titan", "Winter Seraph", "Chainfang Wyvern", "Peppermint Griffin", "Glacier Wyrm", "Frosted Cookie Fox", "Swift Samurai", "Omega Overlord", "Mythic Boss Pet", "Legendary Boss Pet", "Rainbow Boss Pet", "Zeus Spark", "Epic Boss Pet" }
+local bestPets = { "Celestial Christmas Dragon", "Glacial Krampus", "Frostfire Reindeer", "Gingerbread Titan", "Winter Seraph", "Chainfang Wyvern", "Peppermint Griffin", "Glacier Wyrm", "Frosted Cookie Fox", "Swift Samurai", "Mythic Boss Pet", "Legendary Boss Pet", "Rainbow Boss Pet", "Zeus Spark", "Epic Boss Pet" }
 local eclipsePets = { "Tribal Overlord", "Titanium Hydra", "Eclipse Devourer" }
-local repRebirthPets = { "Frosted Cookie Fox", "Mythic Boss Pet", "Inferno Drake", "Omega Emperor", "Spooky Cauldron", "Prism Exchange Hydra" }
+local repRebirthPets = { "Frosted Cookie Fox", "Mythic Boss Pet", "Inferno Drake", "Celestial Christmas Dragon", "Glacial Krampus", "Frostfire Reindeer", "Gingerbread Titan", "Winter Seraph", "Chainfang Wyvern", "Peppermint Griffin", "Glacier Wyrm", "Frosted Cookie Fox" }
 local function getReqStr() return math.floor(5000 + 2500 * getStats().Reb) end
 local function unequipAll()
 	local pf = localPlayer:FindFirstChild("petsFolder")
